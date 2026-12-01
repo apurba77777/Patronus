@@ -730,7 +730,7 @@ def pcalspec (pcal, pars=None):
 
     print(f"Phase cal spectrum {specpar}")
 
-    plt.plot(freqs[0], ampspecmed)
+    plt.plot(freqs[0], ampspecmed, 'co')
     plt.plot(freqs[0], 10.0**(np.poly1d(specpar)(logfghz)), 'b--')
     plt.xlabel("Frequency (GHz)")
     plt.ylabel("Flux density (Jy)")
