@@ -1,4 +1,5 @@
 import os,sys
+import shutil
 import argparse as ap
 import yaml as ym
 import pandas as pd
@@ -108,8 +109,10 @@ if (argus.excat):
     np.savetxt(pars['CatDir']+'/'+pars['CatFile'], srcs, \
                fmt = '%d  %d  %f  %f  %f  %d  %f  %d  %d  %d  %f  %f  %f  %f  %d  %f  %f  %f  %f  %f')
 
-#	i	id	ra	dec	z	zq  d   px	py	ochan   SFR	lsm	NUV-r r-J  Type  U-V  V-J   SFR10  SFR100  lgm
-#	0	1	2	3	4	5	6	7	8	9	    10	11	12    13   14    15   16    17     18      19
+    #	i	id	ra	dec	z	zq  d   px	py	ochan   SFR	lsm	NUV-r r-J  Type  U-V  V-J   SFR10  SFR100  lgm
+    #	0	1	2	3	4	5	6	7	8	9	    10	11	12    13   14    15   16    17     18      19
+    print(f"Copying {pars['CatFile']}")
+    shutil.copy(pars['CatDir']+'/'+pars['CatFile'], pars['WorkDir']+'/'+pars['StacatDir']+'/'+pars['CatFile'])
 
 
 #   Extract subcubes
@@ -122,6 +125,8 @@ if (argus.exubcubes or argus.polyjuice):
     print('Extracted sources    = %d'%len(dets))
     np.savetxt(pars['CatDir']+'/'+pars['CubeCatFile'], dets, \
                 fmt = '%d  %d  %f  %f  %f  %d  %f  %d  %d  %d  %f  %f  %f  %f  %d  %f  %f  %f  %f  %f')
+    print(f"Copying {pars['CubeCatFile']}")
+    shutil.copy(pars['CatDir']+'/'+pars['CubeCatFile'], pars['WorkDir']+'/'+pars['StacatDir']+'/'+pars['CubeCatFile'])
 
 
 
