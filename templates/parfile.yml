@@ -110,7 +110,9 @@ FinUvLim:     "2~200klambda"          #   UV range to use for imaging
 ImRobust:     -0.5                    #   Robust for Briggs weighting 
 FiNiter:      5000                    #   Number of iterations
 FinSigma:     4.0                     #   N-sigma threshold for cleaning
-FinalFreq:    [400.0, 480.0]          #   Frequency range in MHz for the final image 
+FinalFreq:    [400.0, 480.0]          #   Frequency range in MHz for the final image
+FinIslThresh: 5.0                     #   PyBDSF island threshold for the final catalogue
+FinPixThresh: 3.0                     #   PyBDSF peak threshold for the final catalogue
 
 
 SubRanges:    [320.0, 400.0, 440.0, 480.0]   #   Frequency range in MHz for sub-band imaging

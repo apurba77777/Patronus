@@ -82,6 +82,10 @@ from cascripts.utils import *
 #   Get command line arguments
 argus   = get_args()
 
+#   Parameter files may be given with or without ".yml" / a trailing "/"
+argus.infile    = yaml_stem(argus.infile)
+argus.flgin     = yaml_stem(argus.flgin)
+
 print("\n---------------------------------------\n")
 print("            Wand at ready !             ")
 print("\n---------------------------------------\n")
@@ -265,7 +269,7 @@ if (argus.accio):
 if (argus.scourgify):  
     img1  = pars['WorkDir']+pars['ImgDir']+'/'+pars['TargetName']+'_'+argus.imgname
     img2  = pars['WorkDir']+pars['ImgDir']+'/'+pars['TargetName']+'_'+argus.oldimg    
-    cstatus  = checkselfcal (img1, img2, pars)
+    cstatus  = checkselfcal (img2, img1, pars)          #   (old, new)
     if(cstatus):
         print("  Selfcal has converged !! \n")
     else:

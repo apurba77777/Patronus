@@ -3,8 +3,8 @@
 
 pyex="python"                                 # Python executable
 Pipe_Dir="${PATRONUSPATH}/Patronus/"          # Path to the pipeline 
-parfile="../configs/gpp14_20aug26/"           # Parameter file (without .yml)
-flgpar="../configs/ankpar/"                   # Flagging parameters(without .yml)
+parfile="../configs/gpp14_20aug26"            # Parameter file (without .yml)
+flgpar="../configs/ankpar"                    # Flagging parameters(without .yml)
 rfifile="../configs/rfifreqs.txt"             # List of bad frequency ranges
 searchpars="../confgs/none"                   # Parameters for pulse search (wihout .yml)
 logfile="gpp14_20aug26.log"                   # Log file to write messages 

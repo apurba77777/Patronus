@@ -5,6 +5,9 @@ import glob
 import numpy as np
 import argparse as ap
 import yaml as ym
+import shutil
+import subprocess
+import tempfile
 
 
 #   --------------------------------------------------------------------------------------------------------------------------
@@ -32,7 +35,7 @@ def get_args():
     parser.add_argument("--oldimg", help = "Old image (for checking selfcal)", type = str, default = "random")
     parser.add_argument("--savemodel", help = "Save model column?", action='store_true')
     parser.add_argument("--intmask", help = "Interactive masking?", action='store_true')
-    parser.add_argument("--calmode", help = "Self-calibration mode (p/ap)", type = str, default = "p")
+    parser.add_argument("--calmode", help = "Self-calibration mode (p/ap)", type = str, default = "ap")
 
     #   Calibration tasks
     parser.add_argument("--fitstoms", help = "Convert FITS to MS", action='store_true')
@@ -152,43 +155,97 @@ def conjure_boxes(pars):
         print("Found ",pars['WorkDir'])
     else:
         print("Creating ",pars['WorkDir'])
-        os.system("mkdir "+pars['WorkDir'])
+        subprocess.run("mkdir "+pars['WorkDir'], shell=True)
 
     if (os.path.exists(pars['WorkDir']+pars['UvMsDir'])):
         print("Found ",pars['WorkDir']+pars['UvMsDir'])
     else:
         print("Creating ",pars['WorkDir']+pars['UvMsDir'])
-        os.system("mkdir "+pars['WorkDir']+pars['UvMsDir'])
+        subprocess.run("mkdir "+pars['WorkDir']+pars['UvMsDir'], shell=True)
 
     if (os.path.exists(pars['WorkDir']+pars['LogDir'])):
         print("Found ",pars['WorkDir']+pars['LogDir'])
     else:
         print("Creating ",pars['WorkDir']+pars['LogDir'])
-        os.system("mkdir "+pars['WorkDir']+pars['LogDir'])
+        subprocess.run("mkdir "+pars['WorkDir']+pars['LogDir'], shell=True)
 
     if (os.path.exists(pars['WorkDir']+pars['ImgUvDir'])):
         print("Found ",pars['WorkDir']+pars['ImgUvDir'])
     else:
         print("Creating ",pars['WorkDir']+pars['ImgUvDir'])
-        os.system("mkdir "+pars['WorkDir']+pars['ImgUvDir'])
+        subprocess.run("mkdir "+pars['WorkDir']+pars['ImgUvDir'], shell=True)
 
     if (os.path.exists(pars['WorkDir']+pars['ImgDir'])):
         print("Found ",pars['WorkDir']+pars['ImgDir'])
     else:
         print("Creating ",pars['WorkDir']+pars['ImgDir'])
-        os.system("mkdir "+pars['WorkDir']+pars['ImgDir'])
+        subprocess.run("mkdir "+pars['WorkDir']+pars['ImgDir'], shell=True)
     
     if (os.path.exists(pars['OutDir'])):
         print("Found ",pars['OutDir'])
     else:
         print("Creating ",pars['OutDir'])
-        os.system("mkdir "+pars['OutDir'])
+        subprocess.run("mkdir "+pars['OutDir'], shell=True)
     
     if (os.path.exists(pars['OutDir']+pars['CubeDir'])):
         print("Found ",pars['OutDir']+pars['CubeDir'])
     else:
         print("Creating ",pars['OutDir']+pars['CubeDir'])
-        os.system("mkdir "+pars['OutDir']+pars['CubeDir'])
+        subprocess.run("mkdir "+pars['OutDir']+pars['CubeDir'], shell=True)
+
+    return (0)
+#   --------------------------------------------------------------------------------------------------------------------------
+
+
+def yaml_stem(path):
+
+    #   Accept a parameter file given with or without ".yml" or a trailing "/"
+
+    if (path == None):
+        return (None)
+
+    path    = path.rstrip('/')
+    if (path.endswith('.yml')):
+        path    = path[:-4]
+
+    return (path)
+#   --------------------------------------------------------------------------------------------------------------------------
+
+
+def shadems_grid(plots, outpng, ncols=2):
+
+    #   Run shadems in a private scratch directory and tile its PNGs into one image.
+    #   plots: list of (axis arguments, title, MS file). Nothing in the current directory is touched.
+
+    from PIL import Image
+
+    tmpdir  = tempfile.mkdtemp(prefix="shadems_", dir=".")
+
+    try:
+        for axargs, title, msfile in plots:
+            cmd = ["shadems"] + axargs.split() + ["-C", "DATA", "--noconj", "-X", "400", "-Y", "300", \
+                   "--title", str(title), os.path.abspath(msfile)]
+            subprocess.run(cmd, cwd=tmpdir)
+
+        pngfiles    = sorted(glob.glob(os.path.join(tmpdir, "plot*.png")))
+
+        if (len(pngfiles) == 0):
+            print("  shadems made no plots; skipping "+outpng)
+            return (1)
+
+        pngimages   = [Image.open(f) for f in pngfiles]
+        w, h        = pngimages[0].size
+        nrows       = -(-len(pngimages) // ncols)
+        grid        = Image.new("RGB", size=(ncols * w, nrows * h), color="white")
+
+        for idx, img in enumerate(pngimages):
+            r, c = divmod(idx, ncols)
+            grid.paste(img, box=(c * w, r * h))
+
+        grid.save(outpng)
+
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------
@@ -236,7 +293,7 @@ def patronus_charm (args):
         patid   = patlist[np.random.randint(0,high=len(patlist))]
 
     if (os.path.exists(patid)):
-        os.system(f"cat {patid}")
+        subprocess.run(f"cat {patid}", shell=True)
     else:
         print("\n\n                Wand broken. Couldn't conjure PATRONUS.\n\n")
 
@@ -308,25 +365,25 @@ def niffler (pars):
         print("Found ",pars['OutDir'])
     else:
         print("Creating ",pars['OutDir'])
-        os.system("mkdir "+pars['OutDir'])
+        subprocess.run("mkdir "+pars['OutDir'], shell=True)
 
     if (os.path.exists(pars['OutDir']+pars['CubeDir'])):
         print("Found ",pars['OutDir']+pars['CubeDir'])
     else:
         print("Creating ",pars['OutDir']+pars['CubeDir'])
-        os.system("mkdir "+pars['OutDir']+pars['CubeDir'])
+        subprocess.run("mkdir "+pars['OutDir']+pars['CubeDir'], shell=True)
 
     if (os.path.exists(pars['OutDir']+pars['PlotDir'])):
         print("Found ",pars['OutDir']+pars['PlotDir'])
     else:
         print("Creating ",pars['OutDir']+pars['PlotDir'])
-        os.system("mkdir "+pars['OutDir']+pars['PlotDir'])
+        subprocess.run("mkdir "+pars['OutDir']+pars['PlotDir'], shell=True)
 
     if (os.path.exists(pars['OutDir']+pars['CanDir'])):
         print("Found ",pars['OutDir']+pars['CanDir'])
     else:
         print("Creating ",pars['OutDir']+pars['CanDir'])
-        os.system("mkdir "+pars['OutDir']+pars['CanDir'])    
+        subprocess.run("mkdir "+pars['OutDir']+pars['CanDir'], shell=True)    
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------

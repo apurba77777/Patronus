@@ -1,3 +1,4 @@
+import subprocess
 import os,sys
 import numpy as np
 from numpy.lib.format import open_memmap
@@ -107,7 +108,7 @@ def timager (visfile, tmjds, pars=None, ntime=-1):
 
     for ki in range(0,len(mjdlims)):
 
-        os.system("rm -rf tcube_"+str(ki)+"*")
+        subprocess.run("rm -rf tcube_"+str(ki)+"*", shell=True)
 
         mjdlim  = mjdlims[ki]
         
@@ -181,7 +182,7 @@ def tfimager (visfile, tmjds, pars=None, ntime=-1):
 
     for ki in range(0,len(mjdlims)):
 
-        os.system("rm -rf tfcube_"+str(ki)+"*")
+        subprocess.run("rm -rf tfcube_"+str(ki)+"*", shell=True)
 
         mjdlim  = mjdlims[ki]
         
@@ -324,15 +325,15 @@ def makefits (tmjds, cubename, ntime=-1, nchan=-1, pars=None):
     del pfcube
     del tfcube
 
-    os.system("rm -rf temptfcube.npy")
-    os.system("rm -rf temppfcube.npy")
+    subprocess.run("rm -rf temptfcube.npy", shell=True)
+    subprocess.run("rm -rf temppfcube.npy", shell=True)
 
     print("\n    Clearing images...\n")
     for ki in range(0,len(mjdarr)):
         if (nchan < 1):
-            os.system("rm -rf tcube_"+str(ki)+"*")
+            subprocess.run("rm -rf tcube_"+str(ki)+"*", shell=True)
         else:
-            os.system("rm -rf tfcube_"+str(ki)+"*")
+            subprocess.run("rm -rf tfcube_"+str(ki)+"*", shell=True)
 
 
     return(0)

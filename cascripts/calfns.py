@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 import casatasks as ct
 import casatools
 from casaplotms import plotms
+from cascripts.utils import shadems_grid
 
 
 #   -----------------------------------------------------------------------------------------------------
@@ -19,7 +20,7 @@ def importrawuvfile (fitsname, rawflglist, pars=None, ovrt = False):
     if (os.path.exists(visname)):
         if (ovrt):
             print("\n  Clearing existing "+visname)
-            os.system("rm -rf "+visname)
+            subprocess.run("rm -rf "+visname, shell=True)
         else:
             print("\n  MS file exists. Not importing raw FITS file...\n")
             return (1)
@@ -99,8 +100,8 @@ def initrawuvfile (fitsname, pars, rfifreq=None, ovrt = False):
         chanbin=pars['IniChanAvg']
     )
 
-    os.system("rm -rf "+fitsname+".ms")
-    os.system("mv "+fitsname+"_temp.ms "+fitsname+".ms")  
+    subprocess.run("rm -rf "+fitsname+".ms", shell=True)
+    subprocess.run("mv "+fitsname+"_temp.ms "+fitsname+".ms", shell=True)  
 
     print("\n Done!\n")
 
@@ -125,9 +126,9 @@ def makesinglechan(fitsname, pars = None, ovrt =False):
     if (os.path.exists(chan0file)):
         if (ovrt):
             print("Clearing existing "+chan0file)
-            os.system("rm -rf "+chan0file)
+            subprocess.run("rm -rf "+chan0file, shell=True)
         else:
-            print("Single channel file exists. use --overwrite to clear it.")
+            print("Single channel file exists. use --obliviate to clear it.")
             return (1)
 
     print(f"\n Creating single channel {chan0} file... \n")
@@ -183,10 +184,10 @@ def calsinglechan(pars = None):
     fluxfile    = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_ch0.fl"
 
     if (os.path.exists(calfile)):
-        os.system("rm -rf "+calfile)
+        subprocess.run("rm -rf "+calfile, shell=True)
     
     if (os.path.exists(fluxfile)):
-        os.system("rm -rf "+fluxfile)
+        subprocess.run("rm -rf "+fluxfile, shell=True)
 
     print("Calibrating single channel file...\n")
     
@@ -254,9 +255,9 @@ def flagsinglechan (pars=None, pyx="python", ankdir=None, ankin=None, ovrt=False
     pcalfile    = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_ch0_pcal"
     
     if (os.path.exists(fcalfile+".fits") and ovrt):
-        os.system("rm -rf "+fcalfile+".fits")
+        subprocess.run("rm -rf "+fcalfile+".fits", shell=True)
     if (os.path.exists(pcalfile+".fits") and ovrt):
-        os.system("rm -rf "+pcalfile+".fits")
+        subprocess.run("rm -rf "+pcalfile+".fits", shell=True)
 
 
     #   ----------------------------------
@@ -266,14 +267,14 @@ def flagsinglechan (pars=None, pyx="python", ankdir=None, ankin=None, ovrt=False
     if ( (ankin != None) and (os.path.exists(ankin+'.yml')) ):
 
         print("Exporting calibrator FITS...\n")
-        ct.exportuvfits(vis=chan0file, fitsfile=fcalfile+".fits", datacolumn='corrected', field=pars['FluxCal'], overwrite=ovrt)
-        ct.exportuvfits(vis=chan0file, fitsfile=pcalfile+".fits", datacolumn='corrected', field=pars['PhaseCal'], overwrite=ovrt)
+        ct.exportuvfits(vis=chan0file, fitsfile=fcalfile+".fits", datacolumn='corrected', field=pars['FluxCal'], overwrite=True)
+        ct.exportuvfits(vis=chan0file, fitsfile=pcalfile+".fits", datacolumn='corrected', field=pars['PhaseCal'], overwrite=True)
 
         
         print("Flagging calibrators with aNKflag...\n")        
     
         if (not os.path.exists("glogout.dat")):
-            os.system("cp "+ankdir+"/glogout.dat .")
+            subprocess.run("cp "+ankdir+"/glogout.dat .", shell=True)
 
         fcalcmd = pyx +" "+ ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
                     " --parfile " + ankin + " --infilename " + fcalfile + " --outfilename " + fcalfile+"_f" + \
@@ -281,7 +282,7 @@ def flagsinglechan (pars=None, pyx="python", ankdir=None, ankin=None, ovrt=False
                     " --flagmode uvbin --targetype=calch0 --clearscratch --nthreads " + str(pars['FlgThreads'])
 
         print("Running \n" + fcalcmd)
-        os.system(fcalcmd)
+        subprocess.run(fcalcmd, shell=True)
 
         pcalcmd = pyx +" "+ ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
                     " --parfile " + ankin + " --infilename " + pcalfile + " --outfilename " + pcalfile+"_f" + \
@@ -289,12 +290,12 @@ def flagsinglechan (pars=None, pyx="python", ankdir=None, ankin=None, ovrt=False
                     " --flagmode uvbin --targetype=calch0 --clearscratch --nthreads " + str(pars['FlgThreads'])
 
         print("Running \n" + pcalcmd)
-        os.system(pcalcmd)
+        subprocess.run(pcalcmd, shell=True)
 
         if (os.path.exists(fcalfile+"_f.ms")):
-            os.system("rm -rf "+fcalfile+"_f.ms")
+            subprocess.run("rm -rf "+fcalfile+"_f.ms", shell=True)
         if (os.path.exists(pcalfile+"_f.ms")):
-            os.system("rm -rf "+pcalfile+"_f.ms")
+            subprocess.run("rm -rf "+pcalfile+"_f.ms", shell=True)
 
         print("Converting calibrator FITS back to MS...\n")
         ct.importuvfits(vis=fcalfile+"_f.ms", fitsfile=fcalfile+"_f.fits")
@@ -305,31 +306,9 @@ def flagsinglechan (pars=None, pyx="python", ankdir=None, ankin=None, ovrt=False
 
         #   Using shadems instead of plotms
 
-        pltcmd  = f"shadems --xaxis uv --yaxis amp --xaxis uv --yaxis phase -C DATA \
-            --noconj -X 400 -Y 300 --title {pars['FluxCal']} {fcalfile}_f.ms"
-
-        os.system(pltcmd)
-
-        pltcmd  = f"shadems --xaxis uv --yaxis amp --xaxis uv --yaxis phase -C DATA \
-            --noconj -X 400 -Y 300 --title {pars['PhaseCal']} {pcalfile}_f.ms"
-
-        os.system(pltcmd)
-
-        pngfiles    = sorted(glob.glob("plot*.png"))
-        pngimages   = [Image.open(f) for f in pngfiles]
-
-        cols, rows  = 2, 2
-        w, h        = pngimages[0].size
-        grid        = Image.new("RGB", size=(cols * w, rows * h), color="white")
-
-        for idx, img in enumerate(pngimages):
-            r, c = divmod(idx, cols)
-            grid.paste(img, box=(c * w, r * h))
-
-        grid.save(f"{pars['WorkDir']}{pars['LogDir']}/cal_ch0.png")
-
-        os.system("rm -rf *.png")
-        os.system("rm -rf *.json")
+        shadems_grid([("--xaxis uv --yaxis amp --xaxis uv --yaxis phase", pars['FluxCal'], fcalfile+"_f.ms"), \
+                      ("--xaxis uv --yaxis amp --xaxis uv --yaxis phase", pars['PhaseCal'], pcalfile+"_f.ms")], \
+                     f"{pars['WorkDir']}{pars['LogDir']}/cal_ch0.png")
 
         #   Open and edit the flags in the MS files
         print("Copying flags to the single channel file...\n")
@@ -385,8 +364,8 @@ def exbpcal (fitsname, bpcal, pars=None):
     fluxfile    = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_ch0.fl"
     bpcalfile   = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_bpcal_"+bpcal+".ms"
 
-    os.system("rm -rf "+bpcalfile)
-    os.system("rm -rf "+bpcalfile+".*")
+    subprocess.run("rm -rf "+bpcalfile, shell=True)
+    subprocess.run("rm -rf "+bpcalfile+".*", shell=True)
 
     print("\nApplying calibration...\n")
     ct.applycal(vis=fitsname+".ms", field=bpcal, gaintable=[fluxfile], applymode='')
@@ -428,8 +407,8 @@ def phexbpcal (fitsname, pcal, specpar, pars=None):
     fluxfile    = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_ch0.fl"
     bpcalfile   = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_bpcal_"+pcal+".ms"
 
-    os.system("rm -rf "+bpcalfile)
-    os.system("rm -rf "+bpcalfile+".*")
+    subprocess.run("rm -rf "+bpcalfile, shell=True)
+    subprocess.run("rm -rf "+bpcalfile+".*", shell=True)
 
     print("\nApplying calibration...\n")
     ct.applycal(vis=fitsname+".ms", field=pcal, gaintable=[fluxfile], applymode='')
@@ -482,7 +461,7 @@ def calbpcal (bpcal, pars=None):
     bpcalfile   = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_bpcal_"+bpcal+".ms"
 
     if (os.path.exists(bpassfile)):
-        os.system("rm -rf "+bpassfile)
+        subprocess.run("rm -rf "+bpassfile, shell=True)
 
     print("\nCalculating bandpass...\n")
     ct.bandpass(
@@ -541,7 +520,7 @@ def flagbpcal (bpcal, pars=None, pyx="python", ankdir=None, ankin=None, ovrt=Fal
     bpcalfile   = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_bpcal_"+bpcal
     
     if (os.path.exists(bpcalfile+".fits") and ovrt):
-        os.system("rm -rf "+bpcalfile+".fits")
+        subprocess.run("rm -rf "+bpcalfile+".fits", shell=True)
     
 
     #   ----------------------------------
@@ -551,13 +530,13 @@ def flagbpcal (bpcal, pars=None, pyx="python", ankdir=None, ankin=None, ovrt=Fal
     if ( (ankin != None) and (os.path.exists(ankin+'.yml')) ):
 
         print("Exporting calibrator FITS...\n")
-        ct.exportuvfits(vis=bpcalfile+".ms", fitsfile=bpcalfile+".fits", datacolumn='corrected', field=bpcal, overwrite=ovrt)
+        ct.exportuvfits(vis=bpcalfile+".ms", fitsfile=bpcalfile+".fits", datacolumn='corrected', field=bpcal, overwrite=True)
 
         
         print("Flagging calibrators with aNKflag...\n")        
     
         if (not os.path.exists("glogout.dat")):
-            os.system("cp "+ankdir+"/glogout.dat .")
+            subprocess.run("cp "+ankdir+"/glogout.dat .", shell=True)
 
         bpcalcmd = pyx +" " + ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
                     " --parfile " + ankin + " --infilename " + bpcalfile + " --outfilename " + bpcalfile+"_f" + \
@@ -565,10 +544,10 @@ def flagbpcal (bpcal, pars=None, pyx="python", ankdir=None, ankin=None, ovrt=Fal
                     " --flagmode baseline --targetype=calbp --clearscratch --nthreads " + str(pars['FlgThreads'])
 
         print("Running \n" + bpcalcmd)
-        os.system(bpcalcmd)
+        subprocess.run(bpcalcmd, shell=True)
 
         if (os.path.exists(bpcalfile+"_f.ms")):
-            os.system("rm -rf "+bpcalfile+"_f.ms")
+            subprocess.run("rm -rf "+bpcalfile+"_f.ms", shell=True)
 
         print("Converting BP calibrator FITS back to MS...\n")
         ct.importuvfits(vis=bpcalfile+"_f.ms", fitsfile=bpcalfile+"_f.fits")
@@ -577,31 +556,9 @@ def flagbpcal (bpcal, pars=None, pyx="python", ankdir=None, ankin=None, ovrt=Fal
 
         #   Using shadems instead of plotms
         
-        pltcmd  = f"shadems --xaxis uv --yaxis amp --xaxis uv --yaxis phase -C DATA \
-            --noconj -X 400 -Y 300 --title {bpcal} {bpcalfile}_f.ms"
-
-        os.system(pltcmd)
-
-        pltcmd  = f"shadems --xaxis FREQ --yaxis amp --xaxis FREQ --yaxis phase -C DATA \
-            --noconj -X 400 -Y 300 --title {bpcal} {bpcalfile}_f.ms"
-
-        os.system(pltcmd)
-
-        pngfiles    = sorted(glob.glob("plot*.png"))
-        pngimages   = [Image.open(f) for f in pngfiles]
-
-        cols, rows  = 2, 2
-        w, h        = pngimages[0].size
-        grid        = Image.new("RGB", size=(cols * w, rows * h), color="white")
-
-        for idx, img in enumerate(pngimages):
-            r, c = divmod(idx, cols)
-            grid.paste(img, box=(c * w, r * h))
-
-        grid.save(f"{pars['WorkDir']}{pars['LogDir']}/bpcal_{bpcal}_calibrated.png")
-
-        os.system("rm -rf *.png")
-        os.system("rm -rf *.json")
+        shadems_grid([("--xaxis uv --yaxis amp --xaxis uv --yaxis phase", bpcal, bpcalfile+"_f.ms"), \
+                      ("--xaxis FREQ --yaxis amp --xaxis FREQ --yaxis phase", bpcal, bpcalfile+"_f.ms")], \
+                     f"{pars['WorkDir']}{pars['LogDir']}/bpcal_{bpcal}_calibrated.png")
 
         #   Open and edit the flags in the MS files
         print("Copying flags to the BP cal file...\n")
@@ -638,7 +595,7 @@ def expcalnearest (fitsname, fcal, pcal, pars=None, ovrt=False):
     npcalfile   = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_npcal_"+pcal+".ms"
 
     if (ovrt):
-        os.system(f"rm -rf {npcalfile}")
+        subprocess.run(f"rm -rf {npcalfile}", shell=True)
 
     wmsmd   = casatools.msmetadata()
     wmsmd.open(fitsname+".ms")
@@ -753,7 +710,7 @@ def extarget (fitsname, bpcal, pars=None):
     tarfile     = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_"+pars['TargetName']+".ms"
 
     if (os.path.exists(tarfile)):
-        os.system("rm -rf "+tarfile)
+        subprocess.run("rm -rf "+tarfile, shell=True)
 
     print("\nApplying calibration...\n")
     ct.applycal(vis=fitsname+".ms", field=pars['TargetName'], gaintable=[fluxfile,bpassfile], applymode='')
@@ -783,7 +740,7 @@ def flagtarget (targetname, pars=None, pyx="python", ankdir=None, ankin=None, ov
     tarfile   = pars['WorkDir']+pars['UvMsDir']+pars['ReducedName']+"_"+targetname
     
     if (os.path.exists(tarfile+".fits") and ovrt):
-        os.system("rm -rf "+tarfile+".fits")
+        subprocess.run("rm -rf "+tarfile+".fits", shell=True)
     
 
     #   ----------------------------------
@@ -793,13 +750,13 @@ def flagtarget (targetname, pars=None, pyx="python", ankdir=None, ankin=None, ov
     if ( (ankin != None) and (os.path.exists(ankin+'.yml')) ):
 
         print("Exporting target FITS...\n")
-        ct.exportuvfits(vis=tarfile+".ms", fitsfile=tarfile+".fits", datacolumn='corrected', overwrite=ovrt)
+        ct.exportuvfits(vis=tarfile+".ms", fitsfile=tarfile+".fits", datacolumn='corrected', overwrite=True)
 
         
         print("Flagging the target aNKflag...\n")        
     
         if (not os.path.exists("glogout.dat")):
-            os.system("cp "+ankdir+"/glogout.dat .")
+            subprocess.run("cp "+ankdir+"/glogout.dat .", shell=True)
 
         tarcmd = pyx +" "+ ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
                     " --parfile " + ankin + " --infilename " + tarfile + " --outfilename " + tarfile+"_f" + \
@@ -807,10 +764,10 @@ def flagtarget (targetname, pars=None, pyx="python", ankdir=None, ankin=None, ov
                     " --flagmode uvbin --targetype=normal --clearscratch --nthreads " + str(pars['FlgThreads'])
 
         print("Running \n" + tarcmd)
-        os.system(tarcmd)
+        subprocess.run(tarcmd, shell=True)
 
         if (os.path.exists(tarfile+"_f.ms")):
-            os.system("rm -rf "+tarfile+"_f.ms")
+            subprocess.run("rm -rf "+tarfile+"_f.ms", shell=True)
 
         print("Converting target FITS back to MS...\n")
         ct.importuvfits(vis=tarfile+"_f.ms", fitsfile=tarfile+"_f.fits")

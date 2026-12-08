@@ -1,3 +1,4 @@
+import subprocess
 import os,sys
 import glob
 from PIL import Image
@@ -8,6 +9,7 @@ import casatasks as ct
 import casatools
 from casaplotms import plotms
 import bdsf as sf
+from cascripts.utils import shadems_grid
 import matplotlib.pyplot as plt
 
 
@@ -20,7 +22,7 @@ def avgtarget (targetvis, pars=None):
     avgvis  = targetvis+"_avg"
 
     try:
-        os.system("rm -rf "+pars['WorkDir']+pars['ImgUvDir']+'/'+avgvis+".m*")
+        subprocess.run("rm -rf "+pars['WorkDir']+pars['ImgUvDir']+'/'+avgvis+".m*", shell=True)
     except:
         print("Nothing to delete...")
 
@@ -53,26 +55,8 @@ def avgtarget (targetvis, pars=None):
 
     #   Using shadems instead of plotms
         
-    pltcmd  = f"shadems --xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp -C DATA \
-        --noconj -X 400 -Y 300 --title {pars['TargetName']} {pars['WorkDir']}/{pars['ImgUvDir']}/{avgvis}.ms"
-
-    os.system(pltcmd)
-
-    pngfiles    = sorted(glob.glob("plot*.png"))
-    pngimages   = [Image.open(f) for f in pngfiles]
-
-    cols, rows  = 2, 2
-    w, h        = pngimages[0].size
-    grid        = Image.new("RGB", size=(cols * w, rows * h), color="white")
-
-    for idx, img in enumerate(pngimages):
-        r, c = divmod(idx, cols)
-        grid.paste(img, box=(c * w, r * h))
-
-    grid.save(f"{pars['WorkDir']}{pars['LogDir']}/avgvis.png")
-
-    os.system("rm -rf *.png")
-    os.system("rm -rf *.json")
+    shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], pars['WorkDir']+pars['ImgUvDir']+avgvis+".ms")], \
+                 f"{pars['WorkDir']}{pars['LogDir']}/avgvis.png")
 
     print("\n Done!\n")
 
@@ -91,7 +75,7 @@ def imgtarget (targetvislist, imgname, dosavemodel=True, dointeractive=False, pa
     print("Imagename -- ",imgpre)    
 
     print("Clearing existing image components...\n")
-    os.system("rm -rf "+imgpre+".*")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
     savemod = 'none'
     if (dosavemodel):
@@ -166,7 +150,7 @@ def wsimgtarget (targetvislist, imgname, dosavemodel=True, dointeractive=False, 
     print("Imagename -- ",imgpre)    
 
     print("Clearing existing image components...\n")
-    os.system("rm -rf "+imgpre+".*")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
     maskopt = ""
     if (clnmask != None):
@@ -238,7 +222,7 @@ def wsimgtarget (targetvislist, imgname, dosavemodel=True, dointeractive=False, 
             msvis + " >> wsclean.log"
     
     print("\n--- RUNNING WSCLEAN IMAGING ---\n" + wscmd)
-    os.system(wscmd)
+    subprocess.run(wscmd, shell=True)
     
     print(" Done!\n")
 
@@ -252,7 +236,7 @@ def selfcal (targetvis, calfile, scalint="100s", gcmode=None, pars = None):
     #   Self-calibrate target visibilities
 
     if (os.path.exists(calfile)):
-        os.system("rm -rf "+calfile)
+        subprocess.run("rm -rf "+calfile, shell=True)
     
     scmode = "ap"
     apmode = ""
@@ -336,7 +320,7 @@ def flagcaltarget (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ov
     
     
     if (os.path.exists(tarfile+".fits") and ovrt):
-        os.system("rm -rf "+tarfile+".fits")
+        subprocess.run("rm -rf "+tarfile+".fits", shell=True)
     
 
     #   ----------------------------------
@@ -346,13 +330,13 @@ def flagcaltarget (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ov
     if ( (ankin != None) and (os.path.exists(ankin+'.yml')) ):
 
         print("Exporting target FITS...\n")
-        ct.exportuvfits(vis=tarfile+".ms", fitsfile=tarfile+".fits", datacolumn='corrected', overwrite=ovrt)
+        ct.exportuvfits(vis=tarfile+".ms", fitsfile=tarfile+".fits", datacolumn='corrected', overwrite=True)
 
         
         print("Flagging the target aNKflag...\n")        
     
         if (not os.path.exists("glogout.dat")):
-            os.system("cp "+ankdir+"/glogout.dat .")
+            subprocess.run("cp "+ankdir+"/glogout.dat .", shell=True)
 
         tarcmd = pyx +" " + ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
                     " --parfile " + ankin + " --infilename " + tarfile + " --outfilename " + tarfile+"_f" + \
@@ -360,10 +344,10 @@ def flagcaltarget (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ov
                     " --flagmode uvbin --targetype=normal --clearscratch --nthreads " + str(pars['FlgThreads'])
 
         print("Running \n" + tarcmd)
-        os.system(tarcmd)
+        subprocess.run(tarcmd, shell=True)
 
         if (os.path.exists(tarfile+"_f.ms")):
-            os.system("rm -rf "+tarfile+"_f.ms")
+            subprocess.run("rm -rf "+tarfile+"_f.ms", shell=True)
 
         print("Converting FITS back to MS...\n")
         ct.importuvfits(vis=tarfile+"_f.ms", fitsfile=tarfile+"_f.fits")
@@ -372,26 +356,8 @@ def flagcaltarget (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ov
 
         #   Using shadems instead of plotms
                 
-        pltcmd  = f"shadems --xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp -C DATA \
-            --noconj -X 400 -Y 300 --title {pars['TargetName']} {tarfile}_f.ms"
-    
-        os.system(pltcmd)
-    
-        pngfiles    = sorted(glob.glob("plot*.png"))
-        pngimages   = [Image.open(f) for f in pngfiles]
-    
-        cols, rows  = 2, 2
-        w, h        = pngimages[0].size
-        grid        = Image.new("RGB", size=(cols * w, rows * h), color="white")
-    
-        for idx, img in enumerate(pngimages):
-            r, c = divmod(idx, cols)
-            grid.paste(img, box=(c * w, r * h))
-    
-        grid.save(f"{pars['WorkDir']}{pars['LogDir']}/caltarget.png")
-    
-        os.system("rm -rf *.png")
-        os.system("rm -rf *.json")
+        shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], tarfile+"_f.ms")], \
+                     f"{pars['WorkDir']}{pars['LogDir']}/caltarget.png")
 
         #   Open and edit the flags in the MS files
         print("Copying flags to the original file...\n")
@@ -430,7 +396,7 @@ def finalimg (targetvislist, dosavemodel=True, pars=None):
     print("Imagename -- ",imgpre)    
 
     print("Clearing existing image components...\n")
-    os.system("rm -rf "+imgpre+".*")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
     savemod = 'none'
     if (dosavemodel):
@@ -507,8 +473,8 @@ def finalimg (targetvislist, dosavemodel=True, pars=None):
                 advanced_opts = True, \
                 group_by_isl = False, \
                 interactive = False, \
-                thresh_isl = 5.0, \
-                thresh_pix = 3.0
+                thresh_isl = pars.get('FinIslThresh', 5.0), \
+                thresh_pix = pars.get('FinPixThresh', 3.0)
             )
 
     sfimg.write_catalog(
@@ -543,7 +509,7 @@ def getuvsub (ivis, calfile, pars=None):
     print("\nVisibilities -- ",targetvis)
     print("Imagename -- ",imgpre)    
 
-    os.system("rm -rf "+imgpre+".*")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
     hrad    = float(pars['ImgSize'][0])/2
     finmask = 'Circle[['+str(hrad)+'pix, '+str(hrad)+'pix],'+str(hrad)+'pix]'
@@ -577,7 +543,7 @@ def getuvsub (ivis, calfile, pars=None):
         savemodel='modelcolumn'        
     )
 
-    os.system("rm -rf "+imgpre+".*")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
     print("\n Subtracting model visibilities...\n")
     ct.uvsub(vis=targetvis)
@@ -598,9 +564,10 @@ def flagavguvsub (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ovr
     
     
     if (os.path.exists(tarfile+"_f.fits") and ovrt):
-        os.system("rm -rf "+tarfile+"_f.fits")
+        subprocess.run("rm -rf "+tarfile+"_f.fits", shell=True)
     
-    filetoavg   = tarfile
+    fitsin      = tarfile           #   FITS to import (aNKflag output if flagging runs)
+    filetoavg   = tarfile+"_f"      #   Output stem expected by metronome / snapshot / makefits
 
     #   ----------------------------------
     #   Flag target with aNKflag
@@ -611,7 +578,7 @@ def flagavguvsub (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ovr
         print("Flagging the target aNKflag...\n")        
     
         if (not os.path.exists("glogout.dat")):
-            os.system("cp "+ankdir+"/glogout.dat .")
+            subprocess.run("cp "+ankdir+"/glogout.dat .", shell=True)
 
         tarcmd = pyx +" " + ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
                     " --parfile " + ankin + " --infilename " + tarfile + " --outfilename " + tarfile+"_f" + \
@@ -619,23 +586,26 @@ def flagavguvsub (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ovr
                     " --flagmode uvbin --targetype=uvsub --clearscratch --nthreads " + str(pars['FlgThreads'])
 
         print("Running \n" + tarcmd)
-        os.system(tarcmd)
+        subprocess.run(tarcmd, shell=True)
 
-        filetoavg   = tarfile+"_f"
+        fitsin      = tarfile+"_f"
+
+    else:
+        print("No aNKflag parameters: residuals are NOT flagged (output keeps the _f name)\n")
     
 
     if (os.path.exists(filetoavg+".ms")):
-        os.system("rm -rf "+filetoavg+".ms")
+        subprocess.run("rm -rf "+filetoavg+".ms", shell=True)
 
     print("Converting flagged FITS back to MS...\n")
-    ct.importuvfits(vis=filetoavg+".ms", fitsfile=filetoavg+".fits")
+    ct.importuvfits(vis=filetoavg+".ms", fitsfile=fitsin+".fits")
 
 
     if (os.path.exists(filetoavg+"_avg.ms")):
-        os.system("rm -rf "+filetoavg+"_avg.ms")
+        subprocess.run("rm -rf "+filetoavg+"_avg.ms", shell=True)
 
     cavgdo = False
-    if (pars['TarChanAvg'] > 1):
+    if (pars['FinChanAvg'] > 1):
         cavgdo = True
 
     print("Channel averaging...\n")
@@ -653,26 +623,8 @@ def flagavguvsub (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ovr
 
     #   Using shadems instead of plotms
                     
-    pltcmd  = f"shadems --xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp -C DATA \
-        --noconj -X 400 -Y 300 --title {pars['TargetName']} {filetoavg}_avg.ms"
-
-    os.system(pltcmd)
-
-    pngfiles    = sorted(glob.glob("plot*.png"))
-    pngimages   = [Image.open(f) for f in pngfiles]
-
-    cols, rows  = 2, 2
-    w, h        = pngimages[0].size
-    grid        = Image.new("RGB", size=(cols * w, rows * h), color="white")
-
-    for idx, img in enumerate(pngimages):
-        r, c = divmod(idx, cols)
-        grid.paste(img, box=(c * w, r * h))
-
-    grid.save(f"{pars['WorkDir']}{pars['LogDir']}/caltar_uvsub.png")
-
-    os.system("rm -rf *.png")
-    os.system("rm -rf *.json")
+    shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], filetoavg+"_avg.ms")], \
+                 f"{pars['WorkDir']}{pars['LogDir']}/caltar_uvsub.png")
 
     print(" Done!\n")
 
@@ -816,17 +768,16 @@ def checkselfcal (imgold, imgnew, pars=None):
     oldcat  = readsfcat (imgold, pars)
     newcat  = readsfcat (imgnew, pars)
 
-    oldcat  = oldcat[np.argsort(oldcat['Peak_flux'])]
-    newcat  = newcat[np.argsort(newcat['Peak_flux'])]
+    if ((len(oldcat) == 0) or (len(newcat) == 0)):
+        print("  No compact sources to compare \n")
+        return (False)
 
-    nsrcmin  = min(len(oldcat), len(newcat))
+    #   Brightest MaxSrcs compact sources in the new image, each matched to the nearest source in the old one
+    newcat  = newcat[np.argsort(newcat['Peak_flux'])[::-1]][:pars['MaxSrcs']]
 
-    if (nsrcmin > pars['MaxSrcs']):   
-        oldcat  = oldcat[:pars['MaxSrcs']]
-        newcat  = newcat[:pars['MaxSrcs']]
-    else:
-        oldcat  = oldcat[:nsrcmin]
-        newcat  = newcat[:nsrcmin]
+    dist    = np.hypot(newcat['Xposn'][:,None] - oldcat['Xposn'][None,:], \
+                       newcat['Yposn'][:,None] - oldcat['Yposn'][None,:])
+    oldcat  = oldcat[np.argmin(dist, axis=1)]
 
     #print(oldcat['Peak_flux'])
     #print(oldcat['Xposn'])
@@ -890,7 +841,7 @@ def subandimg (targetvislist, pars=None):
         print("Imagename -- ",imgpre)    
     
         print("Clearing existing image components...\n")
-        os.system("rm -rf "+imgpre+".*")
+        subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
         cl      = max(np.argmin(np.abs(chan_freqs - pars['SubRanges'][i])), 0) 
         cr      = min(np.argmin(np.abs(chan_freqs - pars['SubRanges'][i+1])), len(chan_freqs)) 
