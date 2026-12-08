@@ -61,7 +61,8 @@ from cascripts.utils import *
 #                       revelio     //  Reveal configuration parameters
 #
 #   Advanced spells and charms (Should NOT be attempted before passing O. W. L.s)
-#                        
+#   
+#                       veraverto   //  Visibilities Extracted from Raw Archives Via Elegant Reformatting and Trimming Operations                     
 #                       accio       //  Accumulate Continuum Components in Image Output
 #                       scourgify   //  Scrutinize Calibration Outputs and Ultimate Robustness of Gains with Image Files Yielded
 #                       incendio    //  Image Normal Continuum Emission using Nice Data from Interferometric Observations
@@ -124,6 +125,14 @@ if (argus.fitstoms):
 #   Initialize raw MS file
 if (argus.initrawms):   
     initrawuvfile(pars['WorkDir']+pars['UvMsDir']+pars['ReducedName'], pars, rfifreq=argus.rfifile, ovrt=argus.obliviate)
+
+
+#   Advanced magic ********* Transfigure raw FITS into a usable MS (fitstoms + initrawms)
+if (argus.veraverto):
+    if (importrawuvfile(pars['RawUvFile'], pars['RawFlagFiles'], pars, ovrt=argus.obliviate) == 0):
+        initrawuvfile(pars['WorkDir']+pars['UvMsDir']+pars['ReducedName'], pars, rfifreq=argus.rfifile, ovrt=argus.obliviate)
+    else:
+        print("  Vera Verto stops here: the MS already exists. Cast with --obliviate to transfigure afresh.\n")
 
 
 #   Create single channel file
@@ -431,7 +440,7 @@ if (argus.makefits or argus.petrificus):
     
 
 #   Show patronus
-if (argus.expecto_patronum or argus.lumos or argus.revelio or argus.accio or argus.scourgify or argus.crucio or argus.defodio or \
+if (argus.expecto_patronum or argus.lumos or argus.revelio or argus.accio or argus.scourgify or argus.veraverto or argus.crucio or argus.defodio or \
     argus.confringo or argus.reducto or argus.imperio or argus.incendio or argus.rictusempra or argus.petrificus):
 
     patronus_charm (argus)

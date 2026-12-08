@@ -72,6 +72,7 @@ def get_args():
     parser.add_argument("--accio", help = "Accumulate Continuum Components in Image Output", action='store_true')
     parser.add_argument("--scourgify", help = "Scrutinize Calibration Outputs and Ultimate Robustness of Gains with Image Files Yielded", action='store_true')
     parser.add_argument("--incendio", help = "Image Normal Continuum Emission using Nice Data from Interferometric Observations", action='store_true')
+    parser.add_argument("--veraverto", help = "Visibilities Extracted from Raw Archives Via Elegant Reformatting and Trimming Operations", action='store_true')
 
     #   Combined tasks
     parser.add_argument("--crucio", help = "Calibrate Response for an Uncorrupted Channel Isolated from Observation", action='store_true')
@@ -129,9 +130,10 @@ def print_spells():
 
     print("\n Advanced spells and charms (Do not attempt before passing O W L) \n")
 
+    print("      --veraverto   - Visibilities Extracted from Raw Archives Via Elegant Reformatting and Trimming Operations") 
     print("      --accio       - Accumulate Continuum Components in Image Output")
     print("      --scourgify   - Scrutinize Calibration Outputs and Ultimate Robustness of Gains with Image Files Yielded")    
-    print("      --incendio    - Image Normal Continuum Emission using Nice Data from Interferometric Observations\n")  
+    print("      --incendio    - Image Normal Continuum Emission using Nice Data from Interferometric Observations\n")     
 
     print("\n Dangeroous spells and curses ( Extreme caution recommended !!) \n")  
 

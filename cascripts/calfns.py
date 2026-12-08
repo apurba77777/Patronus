@@ -103,6 +103,13 @@ def initrawuvfile (fitsname, pars, rfifreq=None, ovrt = False):
     subprocess.run("rm -rf "+fitsname+".ms", shell=True)
     subprocess.run("mv "+fitsname+"_temp.ms "+fitsname+".ms", shell=True)  
 
+    print("Generating diagnostic plots...")
+
+
+    shadems_grid([("--xaxis FREQ --yaxis amp --xaxis FREQ --yaxis phase --field "+pars['FluxCal']+" --suffix fcal", pars['FluxCal'], fitsname+".ms"), \
+                  ("--xaxis FREQ --yaxis amp --xaxis FREQ --yaxis phase --field "+pars['PhaseCal']+" --suffix pcal", pars['PhaseCal'], fitsname+".ms")], \
+                 f"{pars['WorkDir']}{pars['LogDir']}/rawcal_{pars['ReducedName']}.png")
+
     print("\n Done!\n")
 
     return (0)
