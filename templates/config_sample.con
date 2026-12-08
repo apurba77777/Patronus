@@ -1,11 +1,11 @@
 # Patronus configuration file for Charizard
 # Provide full path to avoid confusion
 
-pyex="/home/bera/basilisk/bin/python3.12"     # Python executable
-Pipe_Dir="/home/bera/work/patronus/Patronus/" # Path to the pipeline 
-parfile="../inputfiles/gpp18_6jul26"          # Parameter file (without .yml)
-flgpar="../inputfiles/ankpar"                 # Flagging parameters(without .yml)
-rfifile="../inputfiles/rfifreqs.txt"          # List of bad frequency ranges
-searchpars="../inputfiles/srch_gpp18"         # Parameters for pulse search (wihout .yml)
-logfile="patronus.log"                        # Log file to write messages 
+pyex="python"                                 # Python executable
+Pipe_Dir="${PATRONUSPATH}/Patronus/"          # Path to the pipeline 
+parfile="../configs/gpp14_20aug26/"           # Parameter file (without .yml)
+flgpar="../configs/ankpar/"                   # Flagging parameters(without .yml)
+rfifile="../configs/rfifreqs.txt"             # List of bad frequency ranges
+searchpars="../confgs/none"                   # Parameters for pulse search (wihout .yml)
+logfile="gpp14_20aug26.log"                   # Log file to write messages 
 
