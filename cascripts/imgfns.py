@@ -356,8 +356,8 @@ def flagcaltarget (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ov
 
         #   Using shadems instead of plotms
                 
-        shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], tarfile+"_f.ms")], \
-                     f"{pars['WorkDir']}{pars['LogDir']}/caltarget.png")
+        #shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], tarfile+"_f.ms")], \
+        #             f"{pars['WorkDir']}{pars['LogDir']}/caltarget.png")
 
         #   Open and edit the flags in the MS files
         print("Copying flags to the original file...\n")
