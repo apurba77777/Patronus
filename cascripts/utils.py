@@ -214,6 +214,12 @@ def yaml_stem(path):
 #   --------------------------------------------------------------------------------------------------------------------------
 
 
+SHADEMS_GHZ = ("from shade_ms import data_mappers as dm; "
+               "dm.data_mappers['FREQGHZ'] = dm.DataMapper('frequency', 'GHz', column=False, axis=1, extras=['freqs'], "
+               "mapper=lambda x, freqs: freqs/1e9, const=True); "
+               "from shade_ms.main import driver; driver()")
+
+
 def shadems_grid(plots, outpng, ncols=2):
 
     #   Run shadems in a private scratch directory and tile its PNGs into one image.
@@ -228,7 +234,8 @@ def shadems_grid(plots, outpng, ncols=2):
         pngfiles    = []
 
         for axargs, title, msfile in plots:
-            cmd = ["shadems"] + axargs.split() + ["-C", "DATA", "--noconj", "-X", "400", "-Y", "300", \
+            exe = [sys.executable, "-c", SHADEMS_GHZ] if ("FREQGHZ" in axargs) else ["shadems"]
+            cmd = exe + axargs.split() + ["-C", "DATA", "--noconj", "-X", "400", "-Y", "300", \
                    "--title", str(title), os.path.abspath(msfile)]
             subprocess.run(cmd, cwd=tmpdir)
 

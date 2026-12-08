@@ -79,7 +79,8 @@ def importrawuvfile (fitsname, rawflglist, pars=None, ovrt = False):
 
     print(f"  Plotting: {[fldnames[ifld] for ifld in plotflds]}")
 
-    fldplots    = [("--xaxis FREQ --yaxis amp --xaxis FREQ --yaxis phase --field "+str(ifld)+" --suffix field"+str(ifld), \
+    #   shadems has no log-axis option: "logamp" plots log10(|amplitude|) on a linear axis instead
+    fldplots    = [("--xaxis FREQGHZ --yaxis logamp --xaxis FREQGHZ --yaxis phase --field "+str(ifld)+" --suffix field"+str(ifld), \
                     fldnames[ifld], visname) for ifld in plotflds]
 
     shadems_grid(fldplots, f"{pars['WorkDir']}{pars['LogDir']}/rawspec_{pars['ReducedName']}.png", ncols=2)
