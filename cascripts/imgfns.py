@@ -883,6 +883,23 @@ def subandimg (targetvislist, pars=None):
             fitsimage=pars['OutDir']+'/'+pars['FinImage']+"_sub_"+str(pars['SubRanges'][i])+"_"+str(pars['SubRanges'][i+1])+".fits", \
             overwrite=True
         )
+
+        sfimg   = sf.process_image(
+            pars['OutDir']+'/'+pars['FinImage']+"_sub_"+str(pars['SubRanges'][i])+"_"+str(pars['SubRanges'][i+1])+".fits", \
+            adaptive_rms_box = True, \
+            advanced_opts = True, \
+            group_by_isl = False, \
+            interactive = False, \
+            thresh_isl = pars.get('FinIslThresh', 5.0), \
+            thresh_pix = pars.get('FinPixThresh', 3.0)
+        )
+    
+        sfimg.write_catalog(
+            outfile=pars['OutDir']+'/'+pars['FinImage']+"_sub_"+str(pars['SubRanges'][i])+"_"+str(pars['SubRanges'][i+1])+"_src_cat.fits", \
+            catalog_type='srl', \
+            format='fits', \
+            clobber=True
+        )
     
     print(" Done!\n")
 
