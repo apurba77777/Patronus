@@ -15,6 +15,31 @@ from astropy.coordinates import SkyCoord
 #   --------------------------------------------------------------------------------------------------------------------------
 
 
+def cube_to_3d (cubedata):
+
+    #   Return a 3-D cube. Extra inner axes (3, 4, ...) are averaged away, ignoring NaNs, with a clear
+    #   warning; a pixel whose values are all NaN stays NaN.
+
+    if (np.ndim(cubedata) < 3):
+        raise ValueError(f"noisemap needs at least a 3-D cube, got shape {np.shape(cubedata)}")
+
+    if (np.ndim(cubedata) > 3):
+        inaxes  = tuple(range(3, np.ndim(cubedata)))
+        
+        print("\n  ********************************************************************************")
+        print(f"  CAUTION: averaging over axes {','.join(str(a) for a in inaxes)} (counting from 0) of the")
+        print(f"  {np.ndim(cubedata)}-D cube of shape {np.shape(cubedata)} to convert it to a 3-D cube")
+        print("  ********************************************************************************\n")
+        
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)     #   "Mean of empty slice" for all-NaN pixels
+            cubedata    = np.nanmean(cubedata, axis=inaxes)
+
+    return (cubedata)
+#   -----------------------------------------------------------------------------------------------------
+
+
+
 def noisemap (cubedata, spewdir, pars=None):
 
     #   Generate noise map for the cube
@@ -22,20 +47,8 @@ def noisemap (cubedata, spewdir, pars=None):
     spew        = ctp.CDLL( os.path.abspath(f"{spewdir}/cubestatfns.so") ) 
     #int calcubenoise (float *datac, int datadim, int *dimlens, float *noise, int thrds)
 
-    #   The noise is the (NaN-ignoring) MAD along axis 2 of a 3-D cube. Extra inner axes (3, 4, ...)
-    #   are averaged away first, ignoring NaNs; a pixel whose values are all NaN stays NaN.
-    if (np.ndim(cubedata) < 3):
-        raise ValueError(f"noisemap needs at least a 3-D cube, got shape {np.shape(cubedata)}")
-
-    if (np.ndim(cubedata) > 3):
-        inaxes  = tuple(range(3, np.ndim(cubedata)))
-        print("\n  ********************************************************************************")
-        print(f"  CAUTION: averaging over axes {','.join(str(a) for a in inaxes)} (counting from 0) of the")
-        print(f"  {np.ndim(cubedata)}-D cube of shape {np.shape(cubedata)} to convert it to a 3-D cube")
-        print("  ********************************************************************************\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=RuntimeWarning)     #   "Mean of empty slice" for all-NaN pixels
-            cubedata    = np.nanmean(cubedata, axis=inaxes)
+    #   The noise is the (NaN-ignoring) MAD along axis 2 of a 3-D cube
+    cubedata    = cube_to_3d(cubedata)
 
     tdata       = np.ascontiguousarray(cubedata, dtype='float32')    
     spatnoise   = np.ascontiguousarray(np.zeros((tdata.shape[0], tdata.shape[1]), dtype='float32'))
@@ -65,6 +78,50 @@ def noisemap (cubedata, spewdir, pars=None):
     spatnoise   = np.reshape(spatnoise, (tdata.shape[0], tdata.shape[1]))
 
     return(spatnoise)
+#   -----------------------------------------------------------------------------------------------------
+
+
+
+def noisemap_gpu (cubedata, spewdir, pars=None):
+
+    #   Generate noise map for the cube on a GPU 
+
+    try:
+        import cupy as cp
+        ngpu    = cp.cuda.runtime.getDeviceCount()
+        if (ngpu < 1):
+            raise RuntimeError("no GPU found")
+    except Exception as err:
+        print(f"\n  WARNING: cannot use the GPU ({err}); computing the noise map on the CPU instead\n")
+        return (noisemap(cubedata, spewdir, pars=pars))
+
+    cubedata    = cube_to_3d(cubedata)
+    nx, ny, nz  = np.shape(cubedata)
+    spatnoise   = np.empty((nx, ny), dtype='float32')
+
+    #   Slab size: the slab plus about three working copies (medians and |x - median|) on the GPU
+    freemem, totmem = cp.cuda.Device().mem_info
+    rowbytes    = ny * nz * 4 * 4
+    slab        = int(max(1, min(nx, (0.8 * freemem) // rowbytes)))
+
+    print(f"\nComputing noise in a 3 dimensional array ({nx} {ny} {nz}) on GPU {cp.cuda.Device().id}")
+    print(f"   {freemem/1e9:.1f} of {totmem/1e9:.1f} GB free; {-(-nx // slab)} slab(s) of up to {slab} rows")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)         #   "All-NaN slice" for empty pixels
+        for i0 in range(0, nx, slab):
+            dslab   = cp.asarray(cubedata[i0:i0+slab], dtype=cp.float32)
+            dslab[~cp.isfinite(dslab)]  = cp.nan                         #   Inf ignored, as in the C version
+            med     = cp.nanmedian(dslab, axis=2, keepdims=True)
+            mad     = cp.nanmedian(cp.abs(dslab - med), axis=2)
+            spatnoise[i0:i0+slab]       = cp.asnumpy(1.482602218505602 * mad)
+            del dslab, med, mad
+
+    cp.get_default_memory_pool().free_all_blocks()
+
+    print("\n   Returning noise map \n")
+
+    return (spatnoise)
 #   -----------------------------------------------------------------------------------------------------
 
 

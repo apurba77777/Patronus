@@ -30,6 +30,9 @@ from dynspecripts.cubesrch import *
 #                       lumos       //  List Usable Modes On Screen
 #                       revelio     //  Reveal configuration parameters
 #
+#   Options             
+#                       ongpu       //  Use the GPU (CuPy) where available, e.g. for the noise map
+#
 #   Advanced spells and charms (Should NOT be attempted before passing O. W. L.s)
 #                        
 #                       accio       //  Accumulate Continuum Components in Image Output
@@ -74,11 +77,15 @@ fitslist   = [ pars['OutDir']+pars['CubeDir']+fname for fname in pars['FitsNames
 
 #   Generate a spatial map of noise
 if (argus.mapnoise):      
+    noisefn     = noisemap_gpu if (argus.ongpu) else noisemap
+    print(f"Noise maps will be computed on the {'GPU' if (argus.ongpu) else 'CPU'}")
+    
     for fitsname in fitslist:
         # tfdata      = fits.getdata(fitsname+".fits", ext=0)
         # cubedata    = np.transpose(np.nanmean(tfdata, axis=1), axes=(2,1,0))
         # nsmap       = noisemap (cubedata, argus.pipedir+"/spew/", pars=pars)
         # np.save(fitsname+'_noisemap.npy', nsmap)
+        
         with fits.open(fitsname+".fits") as tfdhu:
             tfdata      = tfdhu[0].data
             spatpix     = (tfdata.shape[2], tfdata.shape[3])
@@ -96,7 +103,7 @@ if (argus.mapnoise):
                     print(xstart,xstop,ystart,ystop)
                     tfcrop      = tfdata[:, :, xstart:xstop, ystart:ystop]
                     cubedata    = np.transpose(np.nanmean(tfcrop, axis=1), axes=(2,1,0))
-                    nsmap       = noisemap (cubedata, argus.pipedir+"/spew/", pars=pars)
+                    nsmap       = noisefn (cubedata, argus.pipedir+"/spew/", pars=pars)
                     spatnoise[ystart:ystop, xstart:xstop]   = nsmap
                     del nsmap
                     del cubedata

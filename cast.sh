@@ -30,6 +30,7 @@ savemodel=""
 intmask=""
 scalmode=""
 ovr=""
+gpu=""
 sln=""
 spl=""
 
@@ -45,6 +46,7 @@ howtoconjure()
    echo "-c / --conf [C]    Configuration file (without .con)"
    echo "-s / --spell [S]   Spell"
    echo "--obliviate        Clear existing files if required"
+   echo "--ongpu            Use the GPU (CuPy) where available"
    echo "--flagrate         Write terminal messages to logfile"
    echo 
 }
@@ -70,6 +72,10 @@ for arg in "$@"; do
             echo "Existing knowledge will be forgotten..."
             ovr="--obliviate"
             shift;;
+        --ongpu)
+            echo "Spells will be cast on the GPU where possible..."
+            gpu="--ongpu"
+            shift;;
         --flagrate)
             echo "Messages will be written to ${logfile}"
             sln="dumb"
@@ -91,7 +97,7 @@ done
 incmd="${pyex} -u ${Pipe_Dir}/pipescripts/incantation.py \
     --pipedir ${Pipe_Dir} \
     --infile ${searchpars} \
-    ${spl} ${ovr}"
+    ${spl} ${ovr} ${gpu}"
 
 
 export PYTHONPATH=${PYTHONPATH}:${Pipe_Dir} 

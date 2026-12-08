@@ -330,6 +330,7 @@ def incan_args():
     parser.add_argument("--obliviate", help = "Clear existing files ?", action='store_true')
     parser.add_argument("--lumos", help = "List usable modes on screen", action='store_true')
     parser.add_argument("--revelio", help = "Reveal configuration parameters", action='store_true')
+    parser.add_argument("--ongpu", help = "Use the GPU where available", action='store_true')
 
     #   Search at a specific sky position
     parser.add_argument("--getdspec", help = "Generate dynamic spectrum at a specific sky position", action='store_true')
