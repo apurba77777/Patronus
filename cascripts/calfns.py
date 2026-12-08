@@ -33,17 +33,54 @@ def importrawuvfile (fitsname, rawflglist, pars=None, ovrt = False):
 
     print("\n  Generating diagnostic plots...\n")
 
-    #   Raw amplitude and phase against frequency for every field
+    #   Raw amplitude and phase against frequency for the two fields with the smallest data volume
+    #   Fields with no data at all are skipped.
 
     wmsmd   = casatools.msmetadata()
     wmsmd.open(visname)
     fldnames    = wmsmd.fieldnames()
     wmsmd.done()
 
+    wtb     = casatools.table()
+
+    wtb.open(visname+"/SPECTRAL_WINDOW")
+    spwnchan    = wtb.getcol("NUM_CHAN")
+    wtb.close()
+
+    wtb.open(visname+"/POLARIZATION")
+    polncorr    = wtb.getcol("NUM_CORR")
+    wtb.close()
+
+    wtb.open(visname+"/DATA_DESCRIPTION")
+    ddspw       = wtb.getcol("SPECTRAL_WINDOW_ID")
+    ddpol       = wtb.getcol("POLARIZATION_ID")
+    wtb.close()
+
+    wtb.open(visname)
+    rowfld      = wtb.getcol("FIELD_ID")
+    rowdd       = wtb.getcol("DATA_DESC_ID")
+    wtb.close()
+
+    ddsize      = spwnchan[ddspw] * polncorr[ddpol]                 #   visibilities per row, per data description
+    fldvol      = np.bincount(rowfld, weights=ddsize[rowdd], minlength=len(fldnames)).astype(np.int64)
+
     print(f"  Fields: {fldnames}")
+    print(f"  Data volume per field (visibilities): {fldvol.tolist()}")
+
+    plotflds    = [ifld for ifld in np.argsort(fldvol, kind="stable") if fldvol[ifld] > 0][:2]
+
+    if (len(plotflds) < 2):
+        print("\n  ****************************************************************************")
+        print(f"  WARNING: this file is strange! Only {len(plotflds)} field(s) with data found in")
+        print(f"  {visname}")
+        print("  A normal observation has at least a flux calibrator, a phase calibrator and a")
+        print("  target. Check the raw FITS file and the listobs output before going further.")
+        print("  ****************************************************************************\n")
+
+    print(f"  Plotting: {[fldnames[ifld] for ifld in plotflds]}")
 
     fldplots    = [("--xaxis FREQ --yaxis amp --xaxis FREQ --yaxis phase --field "+str(ifld)+" --suffix field"+str(ifld), \
-                    fldname, visname) for ifld, fldname in enumerate(fldnames)]
+                    fldnames[ifld], visname) for ifld in plotflds]
 
     shadems_grid(fldplots, f"{pars['WorkDir']}{pars['LogDir']}/rawspec_{pars['ReducedName']}.png", ncols=2)
 
