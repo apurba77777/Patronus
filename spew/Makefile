@@ -2,7 +2,7 @@ CC=gcc
 CLIBS= -lgsl -lgslcblas -lm
 CFLAGS=-I. -fopenmp
 c = $(CC) $(CFLAGS) 
-s = $(CC) -O0 -shared -fPIC $(CFLAGS) 
+s = $(CC) -O3 -shared -fPIC $(CFLAGS) 
 
 STATOBJ=cubestatfns.so cubestatfns.c
 

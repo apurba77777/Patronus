@@ -1,4 +1,5 @@
 import os,sys
+import warnings
 import numpy as np
 import ctypes as ctp
 import matplotlib.pyplot as plt
@@ -19,7 +20,22 @@ def noisemap (cubedata, spewdir, pars=None):
     #   Generate noise map for the cube
 
     spew        = ctp.CDLL( os.path.abspath(f"{spewdir}/cubestatfns.so") ) 
-    #int calcubenoise (double *datac, int datadim, int *dimlens, double *noise)
+    #int calcubenoise (float *datac, int datadim, int *dimlens, float *noise, int thrds)
+
+    #   The noise is the (NaN-ignoring) MAD along axis 2 of a 3-D cube. Extra inner axes (3, 4, ...)
+    #   are averaged away first, ignoring NaNs; a pixel whose values are all NaN stays NaN.
+    if (np.ndim(cubedata) < 3):
+        raise ValueError(f"noisemap needs at least a 3-D cube, got shape {np.shape(cubedata)}")
+
+    if (np.ndim(cubedata) > 3):
+        inaxes  = tuple(range(3, np.ndim(cubedata)))
+        print("\n  ********************************************************************************")
+        print(f"  CAUTION: averaging over axes {','.join(str(a) for a in inaxes)} (counting from 0) of the")
+        print(f"  {np.ndim(cubedata)}-D cube of shape {np.shape(cubedata)} to convert it to a 3-D cube")
+        print("  ********************************************************************************\n")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)     #   "Mean of empty slice" for all-NaN pixels
+            cubedata    = np.nanmean(cubedata, axis=inaxes)
 
     tdata       = np.ascontiguousarray(cubedata, dtype='float32')    
     spatnoise   = np.ascontiguousarray(np.zeros((tdata.shape[0], tdata.shape[1]), dtype='float32'))
@@ -42,6 +58,9 @@ def noisemap (cubedata, spewdir, pars=None):
     dimptr      = datadims.ctypes.data_as(ctp.POINTER(ctp.c_int))
 
     retval      = spew.calcubenoise(tdataptr, np.intc(tdata.ndim), dimptr, noiseptr, np.intc(pars['Threads']))
+
+    if (retval != 0):
+        raise RuntimeError(f"calcubenoise failed (return value {retval})")
 
     spatnoise   = np.reshape(spatnoise, (tdata.shape[0], tdata.shape[1]))
 
