@@ -33,9 +33,19 @@ def importrawuvfile (fitsname, rawflglist, pars=None, ovrt = False):
 
     print("\n  Generating diagnostic plots...\n")
 
-    shadems_grid([("--xaxis FREQ --yaxis amp --xaxis FREQ --yaxis phase --field "+pars['FluxCal']+" --suffix fcal", pars['FluxCal'], visname), \
-                  ("--xaxis FREQ --yaxis amp --xaxis FREQ --yaxis phase --field "+pars['PhaseCal']+" --suffix pcal", pars['PhaseCal'], visname)], \
-                 f"{pars['WorkDir']}{pars['LogDir']}/rawcal_{pars['ReducedName']}.png")
+    #   Raw amplitude and phase against frequency for every field
+
+    wmsmd   = casatools.msmetadata()
+    wmsmd.open(visname)
+    fldnames    = wmsmd.fieldnames()
+    wmsmd.done()
+
+    print(f"  Fields: {fldnames}")
+
+    fldplots    = [("--xaxis FREQ --yaxis amp --xaxis FREQ --yaxis phase --field "+str(ifld)+" --suffix field"+str(ifld), \
+                    fldname, visname) for ifld, fldname in enumerate(fldnames)]
+
+    shadems_grid(fldplots, f"{pars['WorkDir']}{pars['LogDir']}/rawspec_{pars['ReducedName']}.png", ncols=2)
 
     print("\n Done!\n")
     

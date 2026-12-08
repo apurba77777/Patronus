@@ -218,18 +218,22 @@ def shadems_grid(plots, outpng, ncols=2):
 
     #   Run shadems in a private scratch directory and tile its PNGs into one image.
     #   plots: list of (axis arguments, title, MS file). Nothing in the current directory is touched.
+    #   Panels keep the order of the calls (each call's own PNGs sorted by name), filling ncols per row.
 
     from PIL import Image
 
     tmpdir  = tempfile.mkdtemp(prefix="shadems_", dir=".")
 
     try:
+        pngfiles    = []
+
         for axargs, title, msfile in plots:
             cmd = ["shadems"] + axargs.split() + ["-C", "DATA", "--noconj", "-X", "400", "-Y", "300", \
                    "--title", str(title), os.path.abspath(msfile)]
             subprocess.run(cmd, cwd=tmpdir)
 
-        pngfiles    = sorted(glob.glob(os.path.join(tmpdir, "plot*.png")))
+            newpngs     = sorted(set(glob.glob(os.path.join(tmpdir, "plot*.png"))) - set(pngfiles))
+            pngfiles    = pngfiles + newpngs
 
         if (len(pngfiles) == 0):
             print("  shadems made no plots; skipping "+outpng)
