@@ -51,12 +51,12 @@ def avgtarget (targetvis, pars=None):
     )
 
 
-    print("Generating diagnostic plots...")
+    #print("Generating diagnostic plots...")
 
     #   Using shadems instead of plotms
         
-    shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], pars['WorkDir']+pars['ImgUvDir']+avgvis+".ms")], \
-                 f"{pars['WorkDir']}{pars['LogDir']}/avgvis.png")
+    #shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], pars['WorkDir']+pars['ImgUvDir']+avgvis+".ms")], \
+    #             f"{pars['WorkDir']}{pars['LogDir']}/avgvis.png")
 
     print("\n Done!\n")
 
@@ -352,7 +352,7 @@ def flagcaltarget (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ov
         print("Converting FITS back to MS...\n")
         ct.importuvfits(vis=tarfile+"_f.ms", fitsfile=tarfile+"_f.fits")
         
-        print("Generating diagnostic plots...")
+        #print("Generating diagnostic plots...")
 
         #   Using shadems instead of plotms
                 
@@ -619,12 +619,12 @@ def flagavguvsub (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ovr
         chanbin=pars['FinChanAvg']
     )
 
-    print("Generating diagnostic plots...")
+    #print("Generating diagnostic plots...")
 
     #   Using shadems instead of plotms
                     
-    shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], filetoavg+"_avg.ms")], \
-                 f"{pars['WorkDir']}{pars['LogDir']}/caltar_uvsub.png")
+    #shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], filetoavg+"_avg.ms")], \
+    #             f"{pars['WorkDir']}{pars['LogDir']}/caltar_uvsub.png")
 
     print(" Done!\n")
 
