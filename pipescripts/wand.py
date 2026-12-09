@@ -132,7 +132,7 @@ if (argus.veraverto):
     if (importrawuvfile(pars['RawUvFile'], pars['RawFlagFiles'], pars, ovrt=argus.obliviate) == 0):
         initrawuvfile(pars['WorkDir']+pars['UvMsDir']+pars['ReducedName'], pars, rfifreq=argus.rfifile, ovrt=argus.obliviate)
     else:
-        print("  Vera Verto stops here: the MS already exists. Cast with --obliviate to transfigure afresh.\n")
+        print("  Vera Verto stops here: the MS already exists. Conjure with --obliviate to transfigure afresh.\n")
 
 
 #   Create single channel file

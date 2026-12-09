@@ -30,7 +30,7 @@ from dynspecripts.cubesrch import *
 #                       lumos       //  List Usable Modes On Screen
 #                       revelio     //  Reveal configuration parameters
 #
-#   Options             
+#   Casting options             
 #                       ongpu       //  Use the GPU (CuPy) where available, e.g. for the noise map
 #
 #   Advanced spells and charms (Should NOT be attempted before passing O. W. L.s)
