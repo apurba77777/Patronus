@@ -1,10 +1,15 @@
+import subprocess
 import os,sys
+import glob
+from PIL import Image
+import re
 import numpy as np
 from astropy.io import fits
 import casatasks as ct
 import casatools
 from casaplotms import plotms
 import bdsf as sf
+from cascripts.utils import shadems_grid
 import matplotlib.pyplot as plt
 
 
@@ -17,17 +22,21 @@ def avgtarget (targetvis, pars=None):
     avgvis  = targetvis+"_avg"
 
     try:
-        os.system("rm -rf "+pars['WorkDir']+pars['ImgUvDir']+'/'+avgvis+".m*")
+        subprocess.run("rm -rf "+pars['WorkDir']+pars['ImgUvDir']+'/'+avgvis+".m*", shell=True)
     except:
         print("Nothing to delete...")
 
 
     print("Channel averaging...\n")
 
+    cavgdo = False
     tavgdo = False 
     if (pars['CalTimeAvg'] != ""):
         print(f"Time-averaging to {pars['CalTimeAvg']}")
         tavgdo = True
+
+    if (pars['TarChanAvg'] > 1):
+        cavgdo = True
 
     ct.mstransform(
         vis=pars['WorkDir']+pars['UvMsDir']+'/'+targetvis+".ms", \
@@ -35,29 +44,20 @@ def avgtarget (targetvis, pars=None):
         datacolumn="data", \
         keepflags=False, \
         hanning=True, \
-        chanaverage=True, \
+        chanaverage=cavgdo, \
         chanbin=pars['TarChanAvg'], \
         timeaverage=tavgdo, \
         timebin=pars['CalTimeAvg']
     )
 
 
-    print("Generating diagnostic plots...")
+    #print("Generating diagnostic plots...")
 
-    plotms(vis=pars['WorkDir']+pars['ImgUvDir']+'/'+avgvis+".ms", xaxis="frequency", yaxis="amp", gridrows=2, \
-           height=1000, width=1000, gridcols=1, showgui=False)
+    #   Using shadems instead of plotms
+        
+    #shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], pars['WorkDir']+pars['ImgUvDir']+avgvis+".ms")], \
+    #             f"{pars['WorkDir']}{pars['LogDir']}/avgvis.png")
 
-    plotms(vis=pars['WorkDir']+pars['ImgUvDir']+'/'+avgvis+".ms", xaxis="frequency", yaxis="phase", gridrows=2, gridcols=1, rowindex=1, \
-            plotindex=1, clearplots=False, plotfile=pars['WorkDir']+pars['LogDir']+"/target_"+avgvis+"_freq.png", \
-                height=1000, width=1000, overwrite=True, showgui=False)
-
-    plotms(vis=pars['WorkDir']+pars['ImgUvDir']+'/'+avgvis+".ms", xaxis="uvwave", yaxis="amp", gridrows=2, \
-           height=1000, width=1000, gridcols=1, showgui=False)
-
-    plotms(vis=pars['WorkDir']+pars['ImgUvDir']+'/'+avgvis+".ms", xaxis="uvwave", yaxis="phase", gridrows=2, gridcols=1, rowindex=1, \
-            plotindex=1, clearplots=False, plotfile=pars['WorkDir']+pars['LogDir']+"/target_"+avgvis+"_uv.png", \
-                height=1000, width=1000, overwrite=True, showgui=False)
-    
     print("\n Done!\n")
 
     return (0)
@@ -75,7 +75,7 @@ def imgtarget (targetvislist, imgname, dosavemodel=True, dointeractive=False, pa
     print("Imagename -- ",imgpre)    
 
     print("Clearing existing image components...\n")
-    os.system("rm -rf "+imgpre+".*")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
     savemod = 'none'
     if (dosavemodel):
@@ -90,6 +90,19 @@ def imgtarget (targetvislist, imgname, dosavemodel=True, dointeractive=False, pa
     else:
         print(f"No cleanmask provided...")
 
+    chanstr = ""
+
+    if ((pars['ScalFreq']!=None) and (len(pars['ScalFreq']) == 2)):
+        wmsmd   = casatools.msmetadata()
+        wmsmd.open(targetvislist[0])
+        chan_freqs  = wmsmd.chanfreqs(0)/1.0e6
+        wmsmd.done()  
+        cl      = max(np.argmin(np.abs(chan_freqs - pars['ScalFreq'][0])), 0) 
+        cr      = min(np.argmin(np.abs(chan_freqs - pars['ScalFreq'][1])), len(chan_freqs)) 
+        chanstr = "0:"+str(min(cl,cr))+"~"+str(max(cl,cr) )
+
+    print(f"  Self-cal frequency range {pars['ScalFreq']}, channels {chanstr}")
+
     print("\nMaking image...\n")
     ct.tclean(
         vis=targetvislist, \
@@ -102,6 +115,7 @@ def imgtarget (targetvislist, imgname, dosavemodel=True, dointeractive=False, pa
         uvrange=pars['ImgUvLim'], \
         startmodel=pars['PreModel'], \
         specmode='mfs', \
+        spw=chanstr, \
         gridder='widefield', \
         wprojplanes=pars['WprojPln'], \
         pblimit=-0.1, \
@@ -116,7 +130,6 @@ def imgtarget (targetvislist, imgname, dosavemodel=True, dointeractive=False, pa
         interactive=dointeractive, \
         usemask='user', \
         mask=rgnmask, \
-        pbmask=0.2, \
         savemodel=savemod        
     )
     
@@ -127,12 +140,103 @@ def imgtarget (targetvislist, imgname, dosavemodel=True, dointeractive=False, pa
 
 
 
-def selfcal (targetvis, calfile, gcmode=None, pars = None):
+def wsimgtarget (targetvislist, imgname, dosavemodel=True, dointeractive=False, pars=None, clnmask=None):
+    
+    #   Image calibrated target using wsclean 
+    
+    imgpre  = pars['WorkDir']+pars['ImgDir']+'/'+pars['TargetName']+'_'+imgname
+
+    print("\nVisibilities -- ",targetvislist)
+    print("Imagename -- ",imgpre)    
+
+    print("Clearing existing image components...\n")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
+
+    maskopt = ""
+    if (clnmask != None):
+        print(f"Clean mask = {clnmask}")
+        if (clnmask.endswith(".fits")):
+            maskopt = " -fits-mask " + clnmask
+        elif (clnmask.endswith(".mask")):
+            maskopt = " -casa-mask " + clnmask
+        else:
+            print("Mask unusable...")
+    else:
+        print(f"No cleanmask provided...")
+
+    savemod = ""
+    if (dosavemodel):
+        savemod = " -update-model-required "
+
+    #   Preparing wsclean
+    imsize_int  = str(int(pars['ImgSize'][0]))
+    cellsize_is = pars['CellSize'][0]          
+    cellsize_is = cellsize_is.replace("arcsec", "asec")
+    decon_scls  = ",".join(map(str, pars['DeconScls']))
+    msvis       = " ".join(targetvislist)
+    uvlims      = re.findall(r"\d+\.?\d*", pars['ImgUvLim'])
+    uvklam      = [float(num) for num in uvlims]
+
+    chanstr     = ""
+    
+    if ((pars['ScalFreq']!=None) and (len(pars['ScalFreq']) == 2)):
+        wmsmd   = casatools.msmetadata()
+        wmsmd.open(targetvislist[0])
+        #chan_freqs  = wmsmd.chanfreqs(0)/1.0e6
+        chan_freqs  = np.sort(wmsmd.chanfreqs(0)/1.0e6)
+        wmsmd.done()  
+        cl      = max(np.argmin(np.abs(chan_freqs - pars['ScalFreq'][0])), 0) 
+        cr      = min(np.argmin(np.abs(chan_freqs - pars['ScalFreq'][1])), len(chan_freqs)) 
+        chanstr = " -channel-range "+str(min(cl,cr))+" "+str(max(cl,cr) )
+
+    print(f"  Self-cal frequency range {pars['ScalFreq']}, channels {chanstr}")    
+
+    wscmd = "wsclean " + " -name " + imgpre + \
+            chanstr + \
+            " -size " + imsize_int + " " + imsize_int + \
+            " -scale " + cellsize_is + \
+            " -j " + str(pars["FlgThreads"]) + \
+            " -mem 80 " + \
+            " -temp-dir $PWD " + \
+            savemod + \
+            " -weight briggs " + str(pars['WtRobust']) + \
+            " -use-weights-as-taper " + \
+            " -minuv-l " + str(1000*uvklam[0]) + \
+            " -maxuv-l " + str(1000*uvklam[1]) + \
+            " -niter " + str(pars['ImNiter']) + \
+            " -nmiter 30 " + \
+            " -auto-threshold 1.0 " + \
+            " -local-rms " + \
+            " -mgain 0.7 " + \
+            " -multiscale " + \
+            " -multiscale-shape 'gaussian' " + \
+            " -multiscale-scale-bias " + str(pars["SclBias"]) + \
+            " -multiscale-scales " + decon_scls + \
+            " -multiscale-gain 0.1 " + \
+            " -clean-border 0.05 " + \
+            " -join-channels " + \
+            " -channels-out 4 " + \
+            maskopt + \
+            " -auto-mask " + str(pars["ClnSigma"]) + \
+            " -fit-spectral-log-pol 2 " + \
+            msvis + " >> wsclean.log"
+    
+    print("\n--- RUNNING WSCLEAN IMAGING ---\n" + wscmd)
+    subprocess.run(wscmd, shell=True)
+    
+    print(" Done!\n")
+
+    return (0)
+#   -----------------------------------------------------------------------------------------------------
+
+
+
+def selfcal (targetvis, calfile, scalint="100s", gcmode=None, pars = None):
     
     #   Self-calibrate target visibilities
 
     if (os.path.exists(calfile)):
-        os.system("rm -rf "+calfile)
+        subprocess.run("rm -rf "+calfile, shell=True)
     
     scmode = "ap"
     apmode = ""
@@ -141,12 +245,26 @@ def selfcal (targetvis, calfile, gcmode=None, pars = None):
         apmode='calonly'
 
     print("Self-calibrating in "+scmode+" mode...\n")
+
+    chanstr = ""
+    
+    if ((pars['ScalFreq']!=None) and (len(pars['ScalFreq']) == 2)):
+        wmsmd   = casatools.msmetadata()
+        wmsmd.open(targetvis+".ms")
+        chan_freqs  = wmsmd.chanfreqs(0)/1.0e6
+        wmsmd.done()  
+        cl      = max(np.argmin(np.abs(chan_freqs - pars['ScalFreq'][0])), 0) 
+        cr      = min(np.argmin(np.abs(chan_freqs - pars['ScalFreq'][1])), len(chan_freqs)) 
+        chanstr = "0:"+str(min(cl,cr))+"~"+str(max(cl,cr) )
+
+    print(f"  Self-cal frequency range {pars['ScalFreq']}, channels {chanstr}")
     
     ct.gaincal(
         vis=targetvis+".ms", \
         caltable=calfile, \
         uvrange=pars['CalUvLim'], \
-        solint=pars['GainInt'], \
+        spw=chanstr, \
+        solint=scalint, \
         refant=pars['RefAntenna'], \
         minsnr=pars['MinSNR'], \
         calmode=scmode, \
@@ -191,19 +309,18 @@ def selfcal (targetvis, calfile, gcmode=None, pars = None):
 
     print("\n Done!\n")
 
-
     return (0)
 #   -----------------------------------------------------------------------------------------------------
 
 
 
-def flagcaltarget (tarfile, pars=None, ankdir=None, ankin=None, ovrt=False):
+def flagcaltarget (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ovrt=False):
     
     #   Flag calibrated target data 
     
     
     if (os.path.exists(tarfile+".fits") and ovrt):
-        os.system("rm -rf "+tarfile+".fits")
+        subprocess.run("rm -rf "+tarfile+".fits", shell=True)
     
 
     #   ----------------------------------
@@ -213,45 +330,34 @@ def flagcaltarget (tarfile, pars=None, ankdir=None, ankin=None, ovrt=False):
     if ( (ankin != None) and (os.path.exists(ankin+'.yml')) ):
 
         print("Exporting target FITS...\n")
-        ct.exportuvfits(vis=tarfile+".ms", fitsfile=tarfile+".fits", datacolumn='corrected', overwrite=ovrt)
+        ct.exportuvfits(vis=tarfile+".ms", fitsfile=tarfile+".fits", datacolumn='corrected', overwrite=True)
 
         
         print("Flagging the target aNKflag...\n")        
     
         if (not os.path.exists("glogout.dat")):
-            os.system("cp "+ankdir+"/glogout.dat .")
+            subprocess.run("cp "+ankdir+"/glogout.dat .", shell=True)
 
-        tarcmd = "python3 " + ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
+        tarcmd = pyx +" " + ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
                     " --parfile " + ankin + " --infilename " + tarfile + " --outfilename " + tarfile+"_f" + \
                     " --logfile " +pars['WorkDir']+pars['LogDir']+"/sc_target_"+pars['TargetName'] + \
                     " --flagmode uvbin --targetype=normal --clearscratch --nthreads " + str(pars['FlgThreads'])
 
         print("Running \n" + tarcmd)
-        os.system(tarcmd)
+        subprocess.run(tarcmd, shell=True)
 
         if (os.path.exists(tarfile+"_f.ms")):
-            os.system("rm -rf "+tarfile+"_f.ms")
+            subprocess.run("rm -rf "+tarfile+"_f.ms", shell=True)
 
         print("Converting FITS back to MS...\n")
         ct.importuvfits(vis=tarfile+"_f.ms", fitsfile=tarfile+"_f.fits")
         
-        print("Generating diagnostic plots...")
+        #print("Generating diagnostic plots...")
 
-        plotms(vis=tarfile+"_f.ms", xaxis="frequency", yaxis="amp", gridrows=2, \
-               height=1000, width=1000, gridcols=1, showgui=False)
-
-        plotms(vis=tarfile+"_f.ms", xaxis="frequency", yaxis="phase", gridrows=2, gridcols=1, rowindex=1, \
-                plotindex=1, clearplots=False, plotfile=pars['WorkDir']+pars['LogDir']+"/sc_target_"+pars['TargetName']+"_freq.png", \
-                    height=1000, width=1000, overwrite=True, showgui=False)
-
-        plotms(vis=tarfile+"_f.ms", xaxis="row", yaxis="amp", gridrows=2, \
-               height=1000, width=1000, gridcols=1, showgui=False)
-
-        plotms(vis=tarfile+"_f.ms", xaxis="row", yaxis="phase", gridrows=2, gridcols=1, rowindex=1, \
-                plotindex=1, clearplots=False, plotfile=pars['WorkDir']+pars['LogDir']+"/sc_target_"+pars['TargetName']+"_row.png", \
-                    height=1000, width=1000, overwrite=True, showgui=False)
-        
-
+        #   Using shadems instead of plotms
+                
+        #shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], tarfile+"_f.ms")], \
+        #             f"{pars['WorkDir']}{pars['LogDir']}/caltarget.png")
 
         #   Open and edit the flags in the MS files
         print("Copying flags to the original file...\n")
@@ -290,7 +396,7 @@ def finalimg (targetvislist, dosavemodel=True, pars=None):
     print("Imagename -- ",imgpre)    
 
     print("Clearing existing image components...\n")
-    os.system("rm -rf "+imgpre+".*")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
     savemod = 'none'
     if (dosavemodel):
@@ -298,6 +404,19 @@ def finalimg (targetvislist, dosavemodel=True, pars=None):
 
     hrad    = float(pars['ImgSize'][0])/2
     finmask = 'Circle[['+str(hrad)+'pix, '+str(hrad)+'pix],'+str(hrad)+'pix]'
+
+    chanstr = ""
+    
+    if ((pars['FinalFreq']!=None) and (len(pars['FinalFreq']) == 2)):
+        wmsmd   = casatools.msmetadata()
+        wmsmd.open(targetvislist[0])
+        chan_freqs  = wmsmd.chanfreqs(0)/1.0e6
+        wmsmd.done()  
+        cl      = max(np.argmin(np.abs(chan_freqs - pars['FinalFreq'][0])), 0) 
+        cr      = min(np.argmin(np.abs(chan_freqs - pars['FinalFreq'][1])), len(chan_freqs)) 
+        chanstr = "0:"+str(min(cl,cr))+"~"+str(max(cl,cr) )
+
+    print(f" Continuum imaging frequency range {pars['FinalFreq']}, channels {chanstr}")
 
     print("\nMaking final continuum image...\n")
     ct.tclean(
@@ -310,6 +429,7 @@ def finalimg (targetvislist, dosavemodel=True, pars=None):
         field=pars['TargetName'],\
         uvrange=pars['FinUvLim'], \
         specmode='mfs', \
+        spw=chanstr, \
         gridder='widefield', \
         wprojplanes=pars['WprojPln'], \
         pblimit=-0.1, \
@@ -324,7 +444,6 @@ def finalimg (targetvislist, dosavemodel=True, pars=None):
         interactive=False, \
         usemask='user', \
         mask=finmask, \
-        pbmask=0.2, \
         savemodel=savemod        
     )
 
@@ -354,8 +473,8 @@ def finalimg (targetvislist, dosavemodel=True, pars=None):
                 advanced_opts = True, \
                 group_by_isl = False, \
                 interactive = False, \
-                thresh_isl = 5.0, \
-                thresh_pix = 3.0
+                thresh_isl = pars.get('FinIslThresh', 5.0), \
+                thresh_pix = pars.get('FinPixThresh', 3.0)
             )
 
     sfimg.write_catalog(
@@ -390,7 +509,7 @@ def getuvsub (ivis, calfile, pars=None):
     print("\nVisibilities -- ",targetvis)
     print("Imagename -- ",imgpre)    
 
-    os.system("rm -rf "+imgpre+".*")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
     hrad    = float(pars['ImgSize'][0])/2
     finmask = 'Circle[['+str(hrad)+'pix, '+str(hrad)+'pix],'+str(hrad)+'pix]'
@@ -408,7 +527,7 @@ def getuvsub (ivis, calfile, pars=None):
         specmode='mfs', \
         gridder='widefield', \
         wprojplanes=pars['WprojPln'], \
-        pblimit=-0.1, \
+        pblimit=0.1, \
         deconvolver='mtmfs', \
         scales=pars['DeconScls'], \
         smallscalebias=pars['SclBias'], \
@@ -424,7 +543,7 @@ def getuvsub (ivis, calfile, pars=None):
         savemodel='modelcolumn'        
     )
 
-    os.system("rm -rf "+imgpre+".*")
+    subprocess.run("rm -rf "+imgpre+".*", shell=True)
 
     print("\n Subtracting model visibilities...\n")
     ct.uvsub(vis=targetvis)
@@ -439,15 +558,16 @@ def getuvsub (ivis, calfile, pars=None):
 
 
 
-def flagavguvsub (tarfile, pars=None, ankdir=None, ankin=None, ovrt=False):
+def flagavguvsub (tarfile, pars=None, pyx="python", ankdir=None, ankin=None, ovrt=False):
     
     #   Flag calibrated continuum subtracted visibilities and average in channel
     
     
     if (os.path.exists(tarfile+"_f.fits") and ovrt):
-        os.system("rm -rf "+tarfile+"_f.fits")
+        subprocess.run("rm -rf "+tarfile+"_f.fits", shell=True)
     
-    filetoavg   = tarfile
+    fitsin      = tarfile           #   FITS to import (aNKflag output if flagging runs)
+    filetoavg   = tarfile+"_f"      #   Output stem expected by metronome / snapshot / makefits
 
     #   ----------------------------------
     #   Flag target with aNKflag
@@ -458,29 +578,35 @@ def flagavguvsub (tarfile, pars=None, ankdir=None, ankin=None, ovrt=False):
         print("Flagging the target aNKflag...\n")        
     
         if (not os.path.exists("glogout.dat")):
-            os.system("cp "+ankdir+"/glogout.dat .")
+            subprocess.run("cp "+ankdir+"/glogout.dat .", shell=True)
 
-        tarcmd = "python3 " + ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
+        tarcmd = pyx +" " + ankdir + "/runank.py --ankdir " + ankdir + " --scratchdir ankscratch/ " + \
                     " --parfile " + ankin + " --infilename " + tarfile + " --outfilename " + tarfile+"_f" + \
                     " --logfile " +pars['WorkDir']+pars['LogDir']+"/uvsub_"+pars['TargetName'] + \
                     " --flagmode uvbin --targetype=uvsub --clearscratch --nthreads " + str(pars['FlgThreads'])
 
         print("Running \n" + tarcmd)
-        os.system(tarcmd)
+        subprocess.run(tarcmd, shell=True)
 
-        filetoavg   = tarfile+"_f"
+        fitsin      = tarfile+"_f"
+
+    else:
+        print("No aNKflag parameters: residuals are NOT flagged (output keeps the _f name)\n")
     
 
     if (os.path.exists(filetoavg+".ms")):
-        os.system("rm -rf "+filetoavg+".ms")
+        subprocess.run("rm -rf "+filetoavg+".ms", shell=True)
 
     print("Converting flagged FITS back to MS...\n")
-    ct.importuvfits(vis=filetoavg+".ms", fitsfile=filetoavg+".fits")
+    ct.importuvfits(vis=filetoavg+".ms", fitsfile=fitsin+".fits")
 
 
     if (os.path.exists(filetoavg+"_avg.ms")):
-        os.system("rm -rf "+filetoavg+"_avg.ms")
+        subprocess.run("rm -rf "+filetoavg+"_avg.ms", shell=True)
 
+    cavgdo = False
+    if (pars['FinChanAvg'] > 1):
+        cavgdo = True
 
     print("Channel averaging...\n")
     ct.mstransform(
@@ -489,30 +615,17 @@ def flagavguvsub (tarfile, pars=None, ankdir=None, ankin=None, ovrt=False):
         datacolumn="data", \
         keepflags=False, \
         hanning=True, \
-        chanaverage=True, \
+        chanaverage=cavgdo, \
         chanbin=pars['FinChanAvg']
     )
 
+    #print("Generating diagnostic plots...")
 
+    #   Using shadems instead of plotms
+                    
+    #shadems_grid([("--xaxis uv --yaxis amp --xaxis CHAN --yaxis amp --xaxis ROW --yaxis amp --xaxis TIME --yaxis amp", pars['TargetName'], filetoavg+"_avg.ms")], \
+    #             f"{pars['WorkDir']}{pars['LogDir']}/caltar_uvsub.png")
 
-    print("Generating diagnostic plots...")
-
-    plotms(vis=filetoavg+"_avg.ms", xaxis="frequency", yaxis="amp", gridrows=2, \
-           height=1000, width=1000, gridcols=1, showgui=False)
-
-    plotms(vis=filetoavg+"_avg.ms", xaxis="frequency", yaxis="phase", gridrows=2, gridcols=1, rowindex=1, \
-            plotindex=1, clearplots=False, plotfile=pars['WorkDir']+pars['LogDir']+"/uvsub_"+pars['TargetName']+"_freq.png", \
-                height=1000, width=1000, overwrite=True, showgui=False)
-
-    plotms(vis=filetoavg+"_avg.ms", xaxis="row", yaxis="amp", gridrows=2, \
-           height=1000, width=1000, gridcols=1, showgui=False)
-
-    plotms(vis=filetoavg+"_avg.ms", xaxis="row", yaxis="phase", gridrows=2, gridcols=1, rowindex=1, \
-            plotindex=1, clearplots=False, plotfile=pars['WorkDir']+pars['LogDir']+"/uvsub_"+pars['TargetName']+"_row.png", \
-                height=1000, width=1000, overwrite=True, showgui=False)
-
-
-    
     print(" Done!\n")
 
 
@@ -526,15 +639,16 @@ def findsrcs (imgname, pars=None):
     #   Find sources in an image and make a catalogue
 
     ct.exportfits(
-        imagename=imgname+".image.tt0", \
-        fitsimage=imgname+".fits", \
+        imagename=os.path.abspath(imgname+".image.tt0"), \
+        fitsimage=os.path.abspath(imgname+".fits"), \
         overwrite=True
     )
 
     sfimg   = sf.process_image(
-                imgname+".fits", \
-                adaptive_rms_box = True, \
-                advanced_opts = True, \
+                os.path.abspath(imgname+".fits"), \
+                rms_box=None, \
+                rms_map=True, \
+                thresh='hard', \
                 group_by_isl = False, \
                 interactive = False, \
                 thresh_isl = pars['IslThresh'], \
@@ -542,7 +656,7 @@ def findsrcs (imgname, pars=None):
             )
     
     sfimg.export_image(
-        outfile = imgname+"_src_mask.fits", \
+        outfile = os.path.abspath(imgname+"_src_mask.fits"), \
         clobber = True, \
         img_format = 'fits', \
         img_type = 'island_mask', \
@@ -566,7 +680,7 @@ def findsrcs (imgname, pars=None):
     tarfits.close()
 
     sfimg.write_catalog(
-        outfile=imgname+"_srcat.fits", \
+        outfile=os.path.abspath(imgname+"_srcat.fits"), \
         catalog_type='gaul', \
         format='fits', \
         clobber=True
@@ -654,17 +768,16 @@ def checkselfcal (imgold, imgnew, pars=None):
     oldcat  = readsfcat (imgold, pars)
     newcat  = readsfcat (imgnew, pars)
 
-    oldcat  = oldcat[np.argsort(oldcat['Peak_flux'])]
-    newcat  = newcat[np.argsort(newcat['Peak_flux'])]
+    if ((len(oldcat) == 0) or (len(newcat) == 0)):
+        print("  No compact sources to compare \n")
+        return (False)
 
-    nsrcmin  = min(len(oldcat), len(newcat))
+    #   Brightest MaxSrcs compact sources in the new image, each matched to the nearest source in the old one
+    newcat  = newcat[np.argsort(newcat['Peak_flux'])[::-1]][:pars['MaxSrcs']]
 
-    if (nsrcmin > pars['MaxSrcs']):   
-        oldcat  = oldcat[:pars['MaxSrcs']]
-        newcat  = newcat[:pars['MaxSrcs']]
-    else:
-        oldcat  = oldcat[:nsrcmin]
-        newcat  = newcat[:nsrcmin]
+    dist    = np.hypot(newcat['Xposn'][:,None] - oldcat['Xposn'][None,:], \
+                       newcat['Yposn'][:,None] - oldcat['Yposn'][None,:])
+    oldcat  = oldcat[np.argmin(dist, axis=1)]
 
     #print(oldcat['Peak_flux'])
     #print(oldcat['Xposn'])
@@ -694,3 +807,105 @@ def checkselfcal (imgold, imgnew, pars=None):
 
     return (hasconverged)
 #   -----------------------------------------------------------------------------------------------------
+
+
+
+def subandimg (targetvislist, pars=None):
+    
+    #   Make sub-band images 
+    
+    if ((pars['SubRanges']==None) or (len(pars['SubRanges']) < 3)):
+        print("Not making sub-band imaging. It's a waste of time...")
+        return (0)
+
+    nbands  = len(pars['SubRanges']) - 1
+    print(f"\n  Making images for {nbands} sub-bands...")
+
+    print("******************************************************")
+    print(" Assuming same frequency settings for all visibilities")
+    print(" If not, good luck...")
+    print("******************************************************")
+
+    wmsmd   = casatools.msmetadata()
+    wmsmd.open(targetvislist[0])
+    chan_freqs  = wmsmd.chanfreqs(0)/1.0e6
+    wmsmd.done()
+
+    hrad    = float(pars['ImgSize'][0])/2
+    finmask = 'Circle[['+str(hrad)+'pix, '+str(hrad)+'pix],'+str(hrad)+'pix]'
+
+    print("\nVisibilities -- ",targetvislist)
+
+    for i in range (0, nbands):
+        imgpre  = pars['WorkDir']+pars['ImgDir']+'/'+pars['FinImage']+"_sub_"+str(pars['SubRanges'][i])+"_"+str(pars['SubRanges'][i+1])        
+        print("Imagename -- ",imgpre)    
+    
+        print("Clearing existing image components...\n")
+        subprocess.run("rm -rf "+imgpre+".*", shell=True)
+
+        cl      = max(np.argmin(np.abs(chan_freqs - pars['SubRanges'][i])), 0) 
+        cr      = min(np.argmin(np.abs(chan_freqs - pars['SubRanges'][i+1])), len(chan_freqs)) 
+        chanstr = "0:"+str(min(cl,cr))+"~"+str(max(cl,cr) )
+
+        print(f"  Imaging frequence range [{pars['SubRanges'][i]} , {pars['SubRanges'][i+1]}], channels {chanstr}")
+
+        ct.tclean(
+            vis=targetvislist, \
+            imagename=imgpre, \
+            datacolumn="corrected", \
+            spw=chanstr, \
+            imsize=pars['ImgSize'], \
+            cell=pars['CellSize'], \
+            selectdata=True, \
+            field=pars['TargetName'],\
+            uvrange=pars['FinUvLim'], \
+            specmode='mfs', \
+            gridder='widefield', \
+            wprojplanes=pars['WprojPln'], \
+            pblimit=-0.1, \
+            deconvolver='mtmfs', \
+            scales=pars['DeconScls'], \
+            smallscalebias=pars['SclBias'], \
+            weighting='briggs',\
+            robust=pars['ImRobust'], \
+            uvtaper=pars['ImUvTaper'], \
+            niter=pars['FiNiter'], \
+            nsigma=pars['FinSigma'], \
+            interactive=False, \
+            usemask='user', \
+            mask=finmask      
+        )
+
+        print("Exporting final image to Output Directory...")
+
+        ct.exportfits(
+            imagename=imgpre+".image.tt0", \
+            fitsimage=pars['OutDir']+'/'+pars['FinImage']+"_sub_"+str(pars['SubRanges'][i])+"_"+str(pars['SubRanges'][i+1])+".fits", \
+            overwrite=True
+        )
+
+        sfimg   = sf.process_image(
+            pars['OutDir']+'/'+pars['FinImage']+"_sub_"+str(pars['SubRanges'][i])+"_"+str(pars['SubRanges'][i+1])+".fits", \
+            adaptive_rms_box = True, \
+            advanced_opts = True, \
+            group_by_isl = False, \
+            interactive = False, \
+            thresh_isl = pars.get('FinIslThresh', 5.0), \
+            thresh_pix = pars.get('FinPixThresh', 3.0)
+        )
+    
+        sfimg.write_catalog(
+            outfile=pars['OutDir']+'/'+pars['FinImage']+"_sub_"+str(pars['SubRanges'][i])+"_"+str(pars['SubRanges'][i+1])+"_src_cat.fits", \
+            catalog_type='srl', \
+            format='fits', \
+            clobber=True
+        )
+    
+    print(" Done!\n")
+
+    return (0)
+#   -----------------------------------------------------------------------------------------------------
+
+
+
+

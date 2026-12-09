@@ -16,7 +16,7 @@
 #   Default paths and input files
 confile=""
 pyex="python3"
-Pipe_Dir="../../patronus/"
+Pipe_Dir="${PATRONUSPATH}/Patronus/"
 parfile="../inputfiles/calibration_b4_exam"
 flgpar="../inputfiles/ankpar_b4"
 rfifile="../inputfiles/rfifreqb4.txt"
@@ -117,6 +117,7 @@ ankimgcmd="${pyex} -u ${Pipe_Dir}/pipescripts/wand.py \
     --infile ${parfile} \
     --flgin ${flgpar} \
     --rfifile ${rfifile} \
+    --pypath ${pyex}
     ${imgext} \
     ${imgext0} \
     ${savemodel} ${intmask} ${scalmode} \
