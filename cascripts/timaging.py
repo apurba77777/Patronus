@@ -1,5 +1,7 @@
+import subprocess
 import os,sys
 import numpy as np
+from numpy.lib.format import open_memmap
 import casatasks as ct
 import casatools
 from casaplotms import plotms
@@ -91,9 +93,22 @@ def timager (visfile, tmjds, pars=None, ntime=-1):
 
     print(f"\n Imaging {mjdlims.shape[0]} time intervals...\n")
 
+    chanstr = ""
+        
+    if ((pars['TimgFreq']!=None) and (len(pars['TimgFreq']) == 2)):
+        wmsmd   = casatools.msmetadata()
+        wmsmd.open(visfile+".ms")
+        chan_freqs  = wmsmd.chanfreqs(0)/1.0e6
+        wmsmd.done()  
+        cl      = max(np.argmin(np.abs(chan_freqs - pars['TimgFreq'][0])), 0) 
+        cr      = min(np.argmin(np.abs(chan_freqs - pars['TimgFreq'][1])), len(chan_freqs)) 
+        chanstr = "0:"+str(min(cl,cr))+"~"+str(max(cl,cr) )
+
+    print(f" Snapshot imaging frequency range {pars['TimgFreq']}, channels {chanstr}")
+
     for ki in range(0,len(mjdlims)):
 
-        os.system("rm -rf tcube_"+str(ki)+"*")
+        subprocess.run("rm -rf tcube_"+str(ki)+"*", shell=True)
 
         mjdlim  = mjdlims[ki]
         
@@ -116,9 +131,10 @@ def timager (visfile, tmjds, pars=None, ntime=-1):
             uvrange=pars['FinUvLim'], \
             timerange=tstring, \
             specmode='mfs', \
+            spw=chanstr, \
             gridder='widefield', \
             wprojplanes=pars['TwprojPln'], \
-            pblimit=0.2, \
+            pblimit=-0.1, \
             deconvolver='hogbom', \
             weighting='briggs',\
             robust=pars['TwtRobust'], \
@@ -151,9 +167,22 @@ def tfimager (visfile, tmjds, pars=None, ntime=-1):
 
     print(f"\n Imaging {mjdlims.shape[0]} time intervals...\n")
 
+    chanstr = ""
+            
+    if ((pars['TimgFreq']!=None) and (len(pars['TimgFreq']) == 2)):
+        wmsmd   = casatools.msmetadata()
+        wmsmd.open(visfile+".ms")
+        chan_freqs  = wmsmd.chanfreqs(0)/1.0e6
+        wmsmd.done()  
+        cl      = max(np.argmin(np.abs(chan_freqs - pars['TimgFreq'][0])), 0) 
+        cr      = min(np.argmin(np.abs(chan_freqs - pars['TimgFreq'][1])), len(chan_freqs)) 
+        chanstr = "0:"+str(min(cl,cr))+"~"+str(max(cl,cr) )
+
+    print(f" Snapshot imaging frequency range {pars['TimgFreq']}, channels {chanstr}")
+
     for ki in range(0,len(mjdlims)):
 
-        os.system("rm -rf tfcube_"+str(ki)+"*")
+        subprocess.run("rm -rf tfcube_"+str(ki)+"*", shell=True)
 
         mjdlim  = mjdlims[ki]
         
@@ -176,10 +205,11 @@ def tfimager (visfile, tmjds, pars=None, ntime=-1):
             uvrange=pars['FinUvLim'], \
             timerange=tstring, \
             specmode='cubedata', \
+            spw=chanstr, \
             width=pars['TavgChan'], \
             gridder='widefield', \
             wprojplanes=pars['TwprojPln'], \
-            pblimit=0.2, \
+            pblimit=-0.1, \
             deconvolver='hogbom', \
             weighting='briggs',\
             robust=pars['TwtRobust'], \
@@ -196,11 +226,9 @@ def tfimager (visfile, tmjds, pars=None, ntime=-1):
 
 
 
-def makefits (tmjds, cubename, ntime=-1, nchan=-1):
+def makefits (tmjds, cubename, ntime=-1, nchan=-1, pars=None):
 
     #   Combine image time series into a single FITS
-
-
 
     iman    = casatools.image()
 
@@ -219,8 +247,13 @@ def makefits (tmjds, cubename, ntime=-1, nchan=-1):
     imhdr   = refcube[0].header
     refcube.close() 
 
-    tfcube  = np.zeros((len(mjdarr), imhdr['NAXIS3'], imhdr['NAXIS2'], imhdr['NAXIS1']), dtype='float32')
-    pfcube  = np.zeros((len(mjdarr), imhdr['NAXIS3'], imhdr['NAXIS2'], imhdr['NAXIS1']), dtype='float32')
+    #tfcube  = np.zeros((len(mjdarr), imhdr['NAXIS3'], imhdr['NAXIS2'], imhdr['NAXIS1']), dtype='float32')
+    #pfcube  = np.zeros((len(mjdarr), imhdr['NAXIS3'], imhdr['NAXIS2'], imhdr['NAXIS1']), dtype='float32')
+
+    tfcube   = open_memmap("temptfcube.npy", mode="w+", dtype='float32', \
+                            shape=(len(mjdarr), imhdr['NAXIS3'], imhdr['NAXIS2'], imhdr['NAXIS1']))
+    pfcube   = open_memmap("temppfcube.npy", mode="w+", dtype='float32', \
+                            shape=(len(mjdarr), imhdr['NAXIS3'], pars['TpsfSize'], pars['TpsfSize']))
 
     print(f"Reading {len(mjdarr)} images into cube {cubename}.fits...\n")
 
@@ -231,12 +264,16 @@ def makefits (tmjds, cubename, ntime=-1, nchan=-1):
             timecube    = np.array([iman.getchunk(dropdeg=True)])
             #print(timecube.shape)
             tfcube[ki] = np.transpose(timecube, (0,2,1))
+            tfcube.flush()
             iman.done()
 
             iman.open("tcube_"+str(ki)+".psf")
-            psfcube    = np.array([iman.getchunk(dropdeg=True)])
+            psfcube     = np.array([iman.getchunk(dropdeg=True)])
+            bleft       = int((imhdr['NAXIS2'] - pars['TpsfSize']) / 2)
+            psfcrop     = psfcube[:, bleft : bleft + pars['TpsfSize'], bleft : bleft + pars['TpsfSize']]
             #print(psfcube.shape)
-            pfcube[ki] = np.transpose(psfcube, (0,2,1))
+            pfcube[ki] = np.transpose(psfcrop, (0,2,1))
+            pfcube.flush()
             iman.done()
 
         else:
@@ -244,12 +281,16 @@ def makefits (tmjds, cubename, ntime=-1, nchan=-1):
             timecube    = iman.getchunk(dropdeg=True)
             #print(timecube.shape)
             tfcube[ki] = np.transpose(timecube, (2,1,0))
+            tfcube.flush()
             iman.done()     
 
             iman.open("tfcube_"+str(ki)+".psf")
             psfcube    = iman.getchunk(dropdeg=True)
+            bleft      = int((imhdr['NAXIS2'] - pars['TpsfSize']) / 2)
+            psfcrop    = psfcube[bleft : bleft + pars['TpsfSize'], bleft : bleft + pars['TpsfSize']]
             #print(psfcube.shape)
-            pfcube[ki] = np.transpose(psfcube, (2,1,0))
+            pfcube[ki] = np.transpose(psfcrop, (2,1,0))
+            pfcube.flush()
             iman.done()   
 
     iman.close()
@@ -281,12 +322,18 @@ def makefits (tmjds, cubename, ntime=-1, nchan=-1):
     phdulist.append(tabhdu)    
     phdulist.writeto(cubename+"_psf.fits", overwrite=True)
 
+    del pfcube
+    del tfcube
+
+    subprocess.run("rm -rf temptfcube.npy", shell=True)
+    subprocess.run("rm -rf temppfcube.npy", shell=True)
+
     print("\n    Clearing images...\n")
     for ki in range(0,len(mjdarr)):
         if (nchan < 1):
-            os.system("rm -rf tcube_"+str(ki)+"*")
+            subprocess.run("rm -rf tcube_"+str(ki)+"*", shell=True)
         else:
-            os.system("rm -rf tfcube_"+str(ki)+"*")
+            subprocess.run("rm -rf tfcube_"+str(ki)+"*", shell=True)
 
 
     return(0)

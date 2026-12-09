@@ -5,6 +5,9 @@ import glob
 import numpy as np
 import argparse as ap
 import yaml as ym
+import shutil
+import subprocess
+import tempfile
 
 
 #   --------------------------------------------------------------------------------------------------------------------------
@@ -27,11 +30,12 @@ def get_args():
     parser.add_argument("--flgin", help = "YAML file with flagging params", type = str, default = None)
     parser.add_argument("--rfifile", help = "File with list of RFI frequencies", type = str, default = None)
     parser.add_argument("--pipedir", help = "Directory to the pipeline", type = str, default = None)
+    parser.add_argument("--pypath", help = "Path to python executable", type = str, default = "python")
     parser.add_argument("--imgname", help = "Name of the image (only for imaging)", type = str, default = "random")
     parser.add_argument("--oldimg", help = "Old image (for checking selfcal)", type = str, default = "random")
     parser.add_argument("--savemodel", help = "Save model column?", action='store_true')
     parser.add_argument("--intmask", help = "Interactive masking?", action='store_true')
-    parser.add_argument("--calmode", help = "Self-calibration mode (p/ap)", type = str, default = "p")
+    parser.add_argument("--calmode", help = "Self-calibration mode (p/ap)", type = str, default = "ap")
 
     #   Calibration tasks
     parser.add_argument("--fitstoms", help = "Convert FITS to MS", action='store_true')
@@ -43,6 +47,9 @@ def get_args():
     parser.add_argument("--exbpcal", help = "Extract bandpass calibrator file", action='store_true')
     parser.add_argument("--calbpcal", help = "Calibrate bandpass", action='store_true')
     parser.add_argument("--flagbpcal", help = "Flag bandpass calibrator file", action='store_true')
+    parser.add_argument("--phcalbpcal", help = "Calibrate bandpass with phase cal", action='store_true')
+    parser.add_argument("--phflagbpcal", help = "Flag phase cal bandpass calibrator file", action='store_true')
+    parser.add_argument("--modpcalspec", help = "Model the phase cal spectrum", action='store_true')
     parser.add_argument("--extarget", help = "Extract calibrated target file", action='store_true')
     parser.add_argument("--flagtarget", help = "Flag calibrated target file", action='store_true')
     #   Imaging tasks
@@ -54,7 +61,8 @@ def get_args():
     parser.add_argument("--flaguvsub", help = "Flag continuum subtracted visibilities", action='store_true')
     #   Snapshot imaging tasks
     parser.add_argument("--metronome", help = "Make list of timestamps in MJD", action='store_true')
-    parser.add_argument("--snapshot", help = "Make snapshot images/cubes", action='store_true')    
+    parser.add_argument("--snapshot", help = "Make snapshot images/cubes", action='store_true') 
+    parser.add_argument("--makefits", help = "Combined snapshots into a fits cube", action='store_true')    
 
     #   Options/utilities
     parser.add_argument("--obliviate", help = "Clear existing files ?", action='store_true')
@@ -64,6 +72,7 @@ def get_args():
     parser.add_argument("--accio", help = "Accumulate Continuum Components in Image Output", action='store_true')
     parser.add_argument("--scourgify", help = "Scrutinize Calibration Outputs and Ultimate Robustness of Gains with Image Files Yielded", action='store_true')
     parser.add_argument("--incendio", help = "Image Normal Continuum Emission using Nice Data from Interferometric Observations", action='store_true')
+    parser.add_argument("--veraverto", help = "Visibilities Extracted from Raw Archives Via Elegant Reformatting and Trimming Operations", action='store_true')
 
     #   Combined tasks
     parser.add_argument("--crucio", help = "Calibrate Response for an Uncorrupted Channel Isolated from Observation", action='store_true')
@@ -111,6 +120,7 @@ def print_spells():
 
     print("      --metronome   - Make list of timestamps in MJD")
     print("      --snapshot    - Make snapshot images/cubes")
+    print("      --makefits    - Combine snapshots into a fits cube")
 
     print("\n Simple & convenient charms \n")
 
@@ -120,9 +130,10 @@ def print_spells():
 
     print("\n Advanced spells and charms (Do not attempt before passing O W L) \n")
 
+    print("      --veraverto   - Visibilities Extracted from Raw Archives Via Elegant Reformatting and Trimming Operations") 
     print("      --accio       - Accumulate Continuum Components in Image Output")
     print("      --scourgify   - Scrutinize Calibration Outputs and Ultimate Robustness of Gains with Image Files Yielded")    
-    print("      --incendio    - Image Normal Continuum Emission using Nice Data from Interferometric Observations\n")  
+    print("      --incendio    - Image Normal Continuum Emission using Nice Data from Interferometric Observations\n")     
 
     print("\n Dangeroous spells and curses ( Extreme caution recommended !!) \n")  
 
@@ -146,43 +157,108 @@ def conjure_boxes(pars):
         print("Found ",pars['WorkDir'])
     else:
         print("Creating ",pars['WorkDir'])
-        os.system("mkdir "+pars['WorkDir'])
+        subprocess.run("mkdir "+pars['WorkDir'], shell=True)
 
     if (os.path.exists(pars['WorkDir']+pars['UvMsDir'])):
         print("Found ",pars['WorkDir']+pars['UvMsDir'])
     else:
         print("Creating ",pars['WorkDir']+pars['UvMsDir'])
-        os.system("mkdir "+pars['WorkDir']+pars['UvMsDir'])
+        subprocess.run("mkdir "+pars['WorkDir']+pars['UvMsDir'], shell=True)
 
     if (os.path.exists(pars['WorkDir']+pars['LogDir'])):
         print("Found ",pars['WorkDir']+pars['LogDir'])
     else:
         print("Creating ",pars['WorkDir']+pars['LogDir'])
-        os.system("mkdir "+pars['WorkDir']+pars['LogDir'])
+        subprocess.run("mkdir "+pars['WorkDir']+pars['LogDir'], shell=True)
 
     if (os.path.exists(pars['WorkDir']+pars['ImgUvDir'])):
         print("Found ",pars['WorkDir']+pars['ImgUvDir'])
     else:
         print("Creating ",pars['WorkDir']+pars['ImgUvDir'])
-        os.system("mkdir "+pars['WorkDir']+pars['ImgUvDir'])
+        subprocess.run("mkdir "+pars['WorkDir']+pars['ImgUvDir'], shell=True)
 
     if (os.path.exists(pars['WorkDir']+pars['ImgDir'])):
         print("Found ",pars['WorkDir']+pars['ImgDir'])
     else:
         print("Creating ",pars['WorkDir']+pars['ImgDir'])
-        os.system("mkdir "+pars['WorkDir']+pars['ImgDir'])
+        subprocess.run("mkdir "+pars['WorkDir']+pars['ImgDir'], shell=True)
     
     if (os.path.exists(pars['OutDir'])):
         print("Found ",pars['OutDir'])
     else:
         print("Creating ",pars['OutDir'])
-        os.system("mkdir "+pars['OutDir'])
+        subprocess.run("mkdir "+pars['OutDir'], shell=True)
     
     if (os.path.exists(pars['OutDir']+pars['CubeDir'])):
         print("Found ",pars['OutDir']+pars['CubeDir'])
     else:
         print("Creating ",pars['OutDir']+pars['CubeDir'])
-        os.system("mkdir "+pars['OutDir']+pars['CubeDir'])
+        subprocess.run("mkdir "+pars['OutDir']+pars['CubeDir'], shell=True)
+
+    return (0)
+#   --------------------------------------------------------------------------------------------------------------------------
+
+
+def yaml_stem(path):
+
+    #   Accept a parameter file given with or without ".yml" or a trailing "/"
+
+    if (path == None):
+        return (None)
+
+    path    = path.rstrip('/')
+    if (path.endswith('.yml')):
+        path    = path[:-4]
+
+    return (path)
+#   --------------------------------------------------------------------------------------------------------------------------
+
+
+SHADEMS_GHZ = ("from shade_ms import data_mappers as dm; "
+               "dm.data_mappers['FREQGHZ'] = dm.DataMapper('frequency', 'GHz', column=False, axis=1, extras=['freqs'], "
+               "mapper=lambda x, freqs: freqs/1e9, const=True); "
+               "from shade_ms.main import driver; driver()")
+
+
+def shadems_grid(plots, outpng, ncols=2):
+
+    #   Run shadems in a private scratch directory and tile its PNGs into one image.
+    #   plots: list of (axis arguments, title, MS file). Nothing in the current directory is touched.
+    #   Panels keep the order of the calls (each call's own PNGs sorted by name), filling ncols per row.
+
+    from PIL import Image
+
+    tmpdir  = tempfile.mkdtemp(prefix="shadems_", dir=".")
+
+    try:
+        pngfiles    = []
+
+        for axargs, title, msfile in plots:
+            exe = [sys.executable, "-c", SHADEMS_GHZ] if ("FREQGHZ" in axargs) else ["shadems"]
+            cmd = exe + axargs.split() + ["-C", "DATA", "--noconj", "-X", "400", "-Y", "300", \
+                   "--title", str(title), os.path.abspath(msfile)]
+            subprocess.run(cmd, cwd=tmpdir)
+
+            newpngs     = sorted(set(glob.glob(os.path.join(tmpdir, "plot*.png"))) - set(pngfiles))
+            pngfiles    = pngfiles + newpngs
+
+        if (len(pngfiles) == 0):
+            print("  shadems made no plots; skipping "+outpng)
+            return (1)
+
+        pngimages   = [Image.open(f) for f in pngfiles]
+        w, h        = pngimages[0].size
+        nrows       = -(-len(pngimages) // ncols)
+        grid        = Image.new("RGB", size=(ncols * w, nrows * h), color="white")
+
+        for idx, img in enumerate(pngimages):
+            r, c = divmod(idx, ncols)
+            grid.paste(img, box=(c * w, r * h))
+
+        grid.save(outpng)
+
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------
@@ -201,7 +277,7 @@ def patronus_charm (args):
     wands   = [os.uname().sysname.lower(), platform.uname().system.lower(), platform.system().lower()] 
     spls    = [os.uname().nodename.lower(), socket.gethostname().lower(), platform.uname().node.lower()]
 
-    ptype   = ( (sum(ord(c) for c in caster) + sum(ord(c) for c in spls[0])) % 3 ) + 1
+    ptype   = ( (sum(ord(c) for c in caster) + sum(ord(c) for c in spls[0])) % 9 ) + 1
 
     if ( ("darwin" in ".".join(wands)) or ("mac" in ".".join(wands)) or ("mac" in ".".join(spls)) ):
         patid   = f"{args.pipedir}/patlib/ipat.txt"
@@ -214,15 +290,23 @@ def patronus_charm (args):
         patid   = patlist[np.random.randint(0,high=len(patlist))]
 
     elif ("charizard" in ".".join(spls)):
-        patlist = glob.glob(f"{args.pipedir}/patlib/p_{ptype}_*.txt")
+        patlist = glob.glob(f"{args.pipedir}/patlib/p_1_*.txt")
         patid   = patlist[np.random.randint(0,high=len(patlist))]
+
+    elif ("garfield" in ".".join(spls)):
+            patlist = glob.glob(f"{args.pipedir}/patlib/p_7_*.txt")
+            patid   = patlist[np.random.randint(0,high=len(patlist))]
+    
+    elif ("paradox" in ".".join(spls)):
+            patlist = glob.glob(f"{args.pipedir}/patlib/p_1_*.txt")
+            patid   = patlist[np.random.randint(0,high=len(patlist))]
     
     else:
         patlist = glob.glob(f"{args.pipedir}/patlib/p_{ptype}_*.txt")
         patid   = patlist[np.random.randint(0,high=len(patlist))]
 
     if (os.path.exists(patid)):
-        os.system(f"cat {patid}")
+        subprocess.run(f"cat {patid}", shell=True)
     else:
         print("\n\n                Wand broken. Couldn't conjure PATRONUS.\n\n")
 
@@ -246,10 +330,15 @@ def incan_args():
     parser.add_argument("--obliviate", help = "Clear existing files ?", action='store_true')
     parser.add_argument("--lumos", help = "List usable modes on screen", action='store_true')
     parser.add_argument("--revelio", help = "Reveal configuration parameters", action='store_true')
+    parser.add_argument("--ongpu", help = "Use the GPU where available", action='store_true')
 
     #   Search at a specific sky position
     parser.add_argument("--getdspec", help = "Generate dynamic spectrum at a specific sky position", action='store_true')
-    
+    parser.add_argument("--mapnoise", help = "Generate spatial map of noise", action='store_true')
+    parser.add_argument("--cleansweep", help = "Clean and search for transients at the original time resolution", action='store_true')
+    parser.add_argument("--acleansweep", help = "Clean and search for transients after time averaging", action='store_true')
+
+
     parser.add_argument("--expecto_patronum", help = "What it says...", action='store_true')
     
     args = parser.parse_args()
@@ -290,25 +379,25 @@ def niffler (pars):
         print("Found ",pars['OutDir'])
     else:
         print("Creating ",pars['OutDir'])
-        os.system("mkdir "+pars['OutDir'])
+        subprocess.run("mkdir "+pars['OutDir'], shell=True)
 
     if (os.path.exists(pars['OutDir']+pars['CubeDir'])):
         print("Found ",pars['OutDir']+pars['CubeDir'])
     else:
         print("Creating ",pars['OutDir']+pars['CubeDir'])
-        os.system("mkdir "+pars['OutDir']+pars['CubeDir'])
+        subprocess.run("mkdir "+pars['OutDir']+pars['CubeDir'], shell=True)
 
     if (os.path.exists(pars['OutDir']+pars['PlotDir'])):
         print("Found ",pars['OutDir']+pars['PlotDir'])
     else:
         print("Creating ",pars['OutDir']+pars['PlotDir'])
-        os.system("mkdir "+pars['OutDir']+pars['PlotDir'])
+        subprocess.run("mkdir "+pars['OutDir']+pars['PlotDir'], shell=True)
 
     if (os.path.exists(pars['OutDir']+pars['CanDir'])):
         print("Found ",pars['OutDir']+pars['CanDir'])
     else:
         print("Creating ",pars['OutDir']+pars['CanDir'])
-        os.system("mkdir "+pars['OutDir']+pars['CanDir'])    
+        subprocess.run("mkdir "+pars['OutDir']+pars['CanDir'], shell=True)    
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------

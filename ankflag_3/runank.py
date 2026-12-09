@@ -1,3 +1,4 @@
+import subprocess
 import os,sys
 import numpy as np
 import time as tm
@@ -42,9 +43,9 @@ else:
 	if (os.path.exists(argus.scratchdir)):
 		if (argus.clearscratch):
 			print('\nClearing scratch directory....\n')
-			os.system('rm -rf '+argus.scratchdir+'/*')
+			subprocess.run('rm -rf '+argus.scratchdir+'/*', shell=True)
 	else:
-		os.system('mkdir '+argus.scratchdir)
+		subprocess.run('mkdir '+argus.scratchdir, shell=True)
 
 
 
@@ -196,7 +197,7 @@ if (ConvertFITS):
 start1	=	tm.time()
 
 if (DoFlag):
-	status	=	os.system(argus.ankdir+'/ankflag '+argus.scratchdir+' > '+argus.logfile+'_log.txt')	
+	status	=	subprocess.run(argus.ankdir+'/ankflag '+argus.scratchdir+' > '+argus.logfile+'_log.txt', shell=True)	
 	print("\nFlagging done in 		%d seconds\n"%(tm.time()-start1))
 	
 
@@ -256,7 +257,7 @@ if (ReadBack):
 
 if (argus.clearscratch):
 	print('\nClearing scratch directory....\n')
-	os.system('rm -rf '+argus.scratchdir)
+	subprocess.run('rm -rf '+argus.scratchdir, shell=True)
 
 
 

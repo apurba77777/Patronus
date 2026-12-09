@@ -6,7 +6,7 @@ from astropy.wcs import WCS
 from astropy.coordinates import SkyCoord
 
 #   --------------------------------------------------------------------------------------------------------------------------
-#   Function for transient search 
+#   Functions for transient search 
 #
 #                                              AB  [last updated: 1 July 2026] 
 #
@@ -56,7 +56,7 @@ def getdynspec (fitsfile, pars=None):
     plt.imshow(np.nanmean(hdulist[0].data[575:577], axis=(0,1)), origin='lower', vmax=0.06, interpolation='none', aspect='auto', cmap='plasma')
     plt.show()
     
-
+    np.save("tf.npy",tfdata)
 
     hdulist.close()
 
