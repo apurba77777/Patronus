@@ -19,3 +19,5 @@ The main branch should be stable.
 The legilimency branch is under development.
 
 The alchemy branch is likely unstable.
+
+_Claude has been very helpful in debugging and optimizing the pipeline, as well as revising the wiki._
