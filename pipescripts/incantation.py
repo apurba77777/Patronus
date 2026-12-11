@@ -19,29 +19,20 @@ from dynspecripts.cubesrch import *
 #                       --infile [param_YAML]       //  YAML file containing input parameters
 #                       --pipedir [pipe_direcory]   //  Path to the pipeline itself
 #
-#   Muggle-friendly spells              
-#                       getdspec    //  Generate dynamic spectrum at a specific sky position
-#                       mapnoise    //  Generate spatial map of noise
-#                       cleensweep  //  Clean and search for transients at the original time resolution
-#                       acleensweep //  Clean and search for transients after time averaging
-#
 #   Simple & convenient charms          
 #                       obliviate   //  Clear existing files 
 #                       lumos       //  List Usable Modes On Screen
 #                       revelio     //  Reveal configuration parameters
+#                       aparecium   //  Reveal the FITS cube header
+#
+#   Muggle-friendly spells              
+#                       getdspec    //  Generate dynamic spectrum at a specific sky position
+#                       mapnoise    //  Generate spatial map of noise
+#                       cleansweep  //  Clean and search for transients at the original time resolution
+#                       acleansweep //  Clean and search for transients after time averaging
 #
 #   Casting options             
 #                       ongpu       //  Use the GPU (CuPy) where available, e.g. for the noise map
-#
-#   Advanced spells and charms (Should NOT be attempted before passing O. W. L.s)
-#                        
-#                       accio       //  Accumulate Continuum Components in Image Output
-#                       scourgify   //  Scrutinize Calibration Outputs and Ultimate Robustness of Gains with Image Files Yielded
-#                       incendio    //  Image Normal Continuum Emission using Nice Data from Interferometric Observations
-#  
-#   Dangerous spells and curses ( Extreme caution recommended !! Should NOT be attempted before passing N.E.W.T.s)
-#
-#                       crucio      //  Calibrate Response for an Uncorrupted Channel Isolated from Observation 
 #
 #	--------------------------------------------------------------------------------------------------------
 
@@ -71,9 +62,15 @@ niffler(pars)
 if (argus.lumos):  
     incan_spells()
 
+
 #   --------------------------- Spells   ----------------------------------------------
 
 fitslist   = [ pars['OutDir']+pars['CubeDir']+fname for fname in pars['FitsNames'] ]
+
+#   Show details of the FITS cube
+if (argus.aparecium):  
+    show_fitscube(fitslist)
+
 
 #   Generate a spatial map of noise
 if (argus.mapnoise):      

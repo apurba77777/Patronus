@@ -8,6 +8,7 @@ import yaml as ym
 import shutil
 import subprocess
 import tempfile
+from astropy.io import fits
 
 
 #   --------------------------------------------------------------------------------------------------------------------------
@@ -330,6 +331,7 @@ def incan_args():
     parser.add_argument("--obliviate", help = "Clear existing files ?", action='store_true')
     parser.add_argument("--lumos", help = "List usable modes on screen", action='store_true')
     parser.add_argument("--revelio", help = "Reveal configuration parameters", action='store_true')
+    parser.add_argument("--aparecium", help = "Reveal the FITS cube header", action='store_true')
     parser.add_argument("--ongpu", help = "Use the GPU where available", action='store_true')
 
     #   Search at a specific sky position
@@ -353,19 +355,23 @@ def incan_spells():
 
     print("\n*** List of spells ***\n")
 
-    print(" Muggle-friendly spells \n")
-
-    print("      --getdspec    - Generate dynamic spectrum at a specific sky position")
-
-    print("\n Simple & convenient charms \n")
+    print(" Simple & convenient charms \n")
 
     print("      --obliviate   - Clear existing files")  
     print("      --lumos       - List Usable Modes On Screen")
-    print("      --revelio     - Reveal configuration parameters\n")
+    print("      --revelio     - Reveal configuration parameters")
+    print("      --aparecium   - Reveal the FITS cube header\n")
 
-    print("\n Advanced spells and charms (Do not attempt before passing O W L) \n")
+    print(" Muggle-friendly spells \n")
 
-    print("      --accio       - Accumulate Continuum Components in Image Output")
+    print("      --getdspec    - Generate dynamic spectrum at a specific sky position")
+    print("      --mapnoise    - Generate spatial map of noise")
+    print("      --cleansweep  - Clean and search for transients at the original time resolution")
+    print("      --acleansweep - Clean and search for transients after time averaging\n")
+
+    print(" Casting options \n")
+
+    print("      --ongpu       - Use the GPU (CuPy) where available, e.g. for the noise map\n")
     
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------
@@ -402,3 +408,116 @@ def niffler (pars):
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------
 
+
+def show_fitscube(fitslist):
+
+    #   Print details from the FITS headers
+    #   Only headers are read, so this stays quick even for very large cubes
+
+    def _axis_text(hdr, i):
+        #   Describe axis i (1-based) of a header: type, length, reference and range
+        ctype   = str(hdr.get(f'CTYPE{i}', f'AXIS{i}')).strip()
+        naxis   = hdr.get(f'NAXIS{i}', 0)
+        crval   = hdr.get(f'CRVAL{i}')
+        crpix   = hdr.get(f'CRPIX{i}', 1.0)
+        cdelt   = hdr.get(f'CDELT{i}', hdr.get(f'CD{i}_{i}'))
+        cunit   = str(hdr.get(f'CUNIT{i}', '')).strip()
+        name    = ctype.split('-')[0].upper()
+        text    = f"{ctype:<10s} {naxis:>7d}"
+        if (crval is None or cdelt is None):
+            return text
+        first   = crval + (1     - crpix) * cdelt
+        last    = crval + (naxis - crpix) * cdelt
+        if (name in ('RA', 'DEC', 'GLON', 'GLAT', 'ELON', 'ELAT')):
+            text += f"   centre {crval:.6f} deg   pixel {abs(cdelt)*3600:.3f} arcsec   extent {abs(cdelt)*naxis*60:.2f} arcmin"
+        elif (name == 'FREQ'):
+            step    = f"{cdelt/1e3:.3f} kHz" if abs(cdelt) < 1e6 else f"{cdelt/1e6:.3f} MHz"
+            text += f"   {first/1e6:.4f} to {last/1e6:.4f} MHz   step {step}"
+        elif (name == 'STOKES'):
+            labels  = {1:'I', 2:'Q', 3:'U', 4:'V', -1:'RR', -2:'LL', -3:'RL', -4:'LR', -5:'XX', -6:'YY', -7:'XY', -8:'YX'}
+            stokes  = [labels.get(int(round(crval + (p - crpix) * cdelt)), '?') for p in range(1, naxis+1)]
+            text    += "   " + ",".join(stokes)
+        else:
+            unit    = f" {cunit}" if cunit else ""
+            text    += f"   {first:.6g} to {last:.6g}{unit}   step {cdelt:.6g}{unit}"
+        return text
+
+    def _size(nbytes):
+        for unit in ('B', 'kB', 'MB', 'GB', 'TB'):
+            if (nbytes < 1024 or unit == 'TB'):
+                return f"{nbytes:.1f} {unit}" if unit != 'B' else f"{nbytes} B"
+            nbytes /= 1024
+
+    def _show_file(fname, tag="", rule="="):
+        #   Print the header details of one FITS file
+
+        print("\n" + rule * 78)
+        print(f" {tag}{fname}")
+        print(rule * 78)
+
+        if (not os.path.exists(fname)):
+            print(" Not found -- skipping this one.")
+            return
+
+        print(f" File size        : {_size(os.path.getsize(fname))}")
+
+        try:
+            with fits.open(fname, memmap=True, lazy_load_hdus=True) as hdul:
+                for ext, hdu in enumerate(hdul):
+                    hdr     = hdu.header
+                    naxis   = hdr.get('NAXIS', 0)
+                    kind    = type(hdu).__name__
+                    extname = hdr.get('EXTNAME', 'PRIMARY' if ext == 0 else '')
+                    print(f"\n HDU {ext} : {kind} {extname}")
+
+                    if (kind in ('BinTableHDU', 'TableHDU')):
+                        print(f"   Table with {hdr.get('NAXIS2', 0)} rows and {hdr.get('TFIELDS', 0)} columns: "
+                              + ", ".join(str(hdr.get(f'TTYPE{c}', '')) for c in range(1, hdr.get('TFIELDS', 0)+1)))
+                        continue
+                    if (naxis == 0):
+                        print("   No data")
+                        continue
+
+                    shape   = tuple(hdr.get(f'NAXIS{i}', 0) for i in range(naxis, 0, -1))
+                    nbytes  = abs(hdr.get('BITPIX', 0)) // 8 * int(np.prod(shape))
+                    print(f"   NumPy shape    : {shape}   ({_size(nbytes)} as BITPIX {hdr.get('BITPIX')})")
+                    print(f"   Axes (FITS order, 1 = fastest):")
+                    for i in range(1, naxis+1):
+                        print(f"     {i}  " + _axis_text(hdr, i))
+
+                    info    = [('OBJECT',   'Object'),
+                               ('TELESCOP', 'Telescope'),
+                               ('INSTRUME', 'Instrument'),
+                               ('DATE-OBS', 'Date of obs.'),
+                               ('BUNIT',    'Brightness unit'),
+                               ('EQUINOX',  'Equinox'),
+                               ('RADESYS',  'Frame'),
+                               ('RESTFRQ',  'Rest frequency'),
+                               ('SPECSYS',  'Spectral frame'),
+                               ('ORIGIN',   'Origin')]
+                    for key, label in info:
+                        if (key in hdr):
+                            print(f"   {label:<15s}: {hdr[key]}")
+
+                    if ('BMAJ' in hdr and 'BMIN' in hdr):
+                        print(f"   Beam           : {hdr['BMAJ']*3600:.2f} x {hdr['BMIN']*3600:.2f} arcsec, PA {hdr.get('BPA', 0.0):.1f} deg")
+                    elif (ext == 0):
+                        print("   Beam           : not in header")
+
+        except Exception as err:
+            print(f" Could not read the header: {err}")
+
+    for fitsname in fitslist:
+        stem    = fitsname
+        for sfx in ('.fits', '.FITS', '.fit'):
+            if (stem.endswith(sfx)):
+                stem = stem[:-len(sfx)]
+                break
+
+        #   The cube itself, then its PSF cube (as used by cleansweep / acleansweep)
+        _show_file(stem + '.fits', tag="Cube : ", rule="=")
+        _show_file(stem + '_psf.fits', tag="PSF  : ", rule="-")
+
+    print("")
+    return (0)
+#   --------------------------------------------------------------------------------------------------------------------------

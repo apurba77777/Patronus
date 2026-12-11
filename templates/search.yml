@@ -1,24 +1,25 @@
 #   -------------------------------------------------------------
-#   Parameters for Pulse serch --> Lugia (J1832)
+#   Parameters for imaging and selfcal --> Band 4, Lugia (J1832)
 #   -------------------------------------------------------------
 
 #   Directories 
 
-OutDir:       "../processing/reduced/"
+OutDir:       "../reduced/"
 
-CubeDir:      "tcubes/"                 #   Directory for cubes (within OutDir)
-PlotDir:      "plots/"                  #   Directory for cubes (within OutDir)
-CanDir:       "cands/"                  #   Directory for candidates (within OutDir)
+CubeDir:      "tcubes/"               #   Directory for cubes (within OutDir)
+PlotDir:      "plots/"                #   Directory for cubes (within OutDir)
+CanDir:       "cands/"                #   Directory for candidates (within OutDir)
 
 #   Data cubes
 
-FitsNames:                              #   List of FITSfiles (without FITS)
-    - "26nov24_b3_J1832_uvsub_f_avg_tcube"            
+FitsNames:                            #   List of FITSfiles (without FITS)
+    - "b4_17june25_J1832_uvsub_f_avg_tcube"            
 
 
 #   Computational parameters
 
 Threads:      4                         #   Threads to use 
+SubIms:       2                         #   Number of sub-images
 
 
 #   Inspect a specific sky position
@@ -35,3 +36,25 @@ RestBeam:     5.0                       #   Restoring beam size in pixels
 MaxSrc:       10                        #   Maximum sources per time to clean  
 LocNoise:     100                       #   Box size to calculate local noise in the image
 TavgFacs:     [2,4]                     #   List of time averaging factors 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
