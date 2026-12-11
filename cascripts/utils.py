@@ -8,6 +8,7 @@ import yaml as ym
 import shutil
 import subprocess
 import tempfile
+import time
 from astropy.io import fits
 
 
@@ -519,5 +520,18 @@ def show_fitscube(fitslist):
         _show_file(stem + '_psf.fits', tag="PSF  : ", rule="-")
 
     print("")
+    return (0)
+#   --------------------------------------------------------------------------------------------------------------------------
+
+
+def spell_timer(spell, tstart):
+
+    #   Print the time taken by a spell, given its start time from time.perf_counter()
+
+    secs    = time.perf_counter() - tstart
+    hh, rem = divmod(secs, 3600)
+    mm, ss  = divmod(rem, 60)
+    print(f"\n  >>> {spell} took {int(hh):02d}:{int(mm):02d}:{ss:05.2f} (hh:mm:ss) <<<\n")
+
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------

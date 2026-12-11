@@ -1,4 +1,5 @@
 import os,sys
+import time
 import argparse as ap
 import yaml as ym
 from cascripts.utils import *
@@ -74,6 +75,7 @@ if (argus.aparecium):
 
 #   Generate a spatial map of noise
 if (argus.mapnoise):      
+    tstart      = time.perf_counter()
     noisefn     = noisemap_gpu if (argus.ongpu) else noisemap
     print(f"Noise maps will be computed on the {'GPU' if (argus.ongpu) else 'CPU'}")
     
@@ -113,12 +115,18 @@ if (argus.mapnoise):
             plt.imshow(spatnoise, origin='lower', interpolation='none', aspect='auto', cmap='plasma')
             plt.colorbar()
             plt.tight_layout()
-            plt.show()
+            plt.savefig(fitsname+'_noisemap.png', dpi=150)
+            plt.close(fig)
+            print(f"Noise map saved to {fitsname}_noisemap.png")
+            # plt.show()
+
+    spell_timer("mapnoise", tstart)
 
 
 
 #   Clean and search for transients at the original time resolution
 if (argus.cleansweep):      
+    tstart      = time.perf_counter()
     for fitsname in fitslist:    
         tfdata      = fits.getdata(fitsname+".fits", ext=0)
         psfdata     = fits.getdata(fitsname+"_psf.fits", ext=0)
@@ -133,9 +141,12 @@ if (argus.cleansweep):
         cleancube (cubedata, cubepsf, argus.pipedir+"/spew/", nsmap, pars=pars)
         searchcube (cubedata, argus.pipedir+"/spew/", nsmap, pars=pars)
 
+    spell_timer("cleansweep", tstart)
+
 
 #   Clean and search for transients after time averaging
 if (argus.acleansweep):      
+    tstart      = time.perf_counter()
     for fitsname in fitslist:    
         hdulist     = fits.open(fitsname+".fits")
         tfdata      = hdulist[0].data
@@ -161,6 +172,8 @@ if (argus.acleansweep):
                 avgcube, avgpsf, avgmjdsec  = timeavg (cubedata, psfdata, mjdtime, dtsec, tavgfac=tavg, tshift=tmov, pars=None)
                 cleancube (avgcube, avgpsf, argus.pipedir+"/spew/", nsmap, pars=pars)
                 searchcube (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars)
+
+    spell_timer("acleansweep", tstart)
         
     
 #   Search at a specific sky position
