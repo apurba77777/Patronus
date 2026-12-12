@@ -116,7 +116,6 @@ if (argus.mapnoise):
     spell_timer("mapnoise", tstart)
 
 
-
 #   Clean and search for transients, at the original time resolution and/or after time averaging
 if (argus.cleansweep):      
     tstart      = time.perf_counter()
