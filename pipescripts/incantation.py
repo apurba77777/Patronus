@@ -6,6 +6,7 @@ from cascripts.utils import *
 from dynspecripts.transearch import *
 from dynspecripts.cubestats import *
 from dynspecripts.cubesrch import *
+from dynspecripts.plotfns import *
 
 #	---------------------------------------------------------------------------------------------------------
 #
@@ -29,8 +30,7 @@ from dynspecripts.cubesrch import *
 #   Muggle-friendly spells              
 #                       getdspec    //  Generate dynamic spectrum at a specific sky position
 #                       mapnoise    //  Generate spatial map of noise
-#                       cleansweep  //  Clean and search for transients at the original time resolution
-#                       acleansweep //  Clean and search for transients after time averaging
+#                       cleansweep  //  Clean and search for transients, with time averaging set by TavgFacs
 #
 #   Casting options             
 #                       ongpu       //  Use the GPU (CuPy) where available, e.g. for the noise map
@@ -109,71 +109,61 @@ if (argus.mapnoise):
 
             np.save(fitsname+'_noisemap.npy', spatnoise)
 
-            fig     = plt.figure(figsize=(5,4))     
-            ax5     = fig.add_subplot(111)
-        
-            plt.imshow(spatnoise, origin='lower', interpolation='none', aspect='auto', cmap='plasma')
-            plt.colorbar()
-            plt.tight_layout()
-            plt.savefig(fitsname+'_noisemap.png', dpi=150)
-            plt.close(fig)
-            print(f"Noise map saved to {fitsname}_noisemap.png")
-            # plt.show()
+            plotname    = pars['OutDir']+pars['PlotDir']+os.path.basename(fitsname)+'_noisemap.png'
+            plot_noisemap(spatnoise, tfdhu[0].header, plotname)
+            plot_noisehist(spatnoise, pars['OutDir']+pars['PlotDir']+os.path.basename(fitsname)+'_noisehist.png')
 
     spell_timer("mapnoise", tstart)
 
 
 
-#   Clean and search for transients at the original time resolution
+#   Clean and search for transients, at the original time resolution and/or after time averaging
 if (argus.cleansweep):      
     tstart      = time.perf_counter()
+
+    tavgfacs    = np.atleast_1d(pars.get('TavgFacs', [1])).astype(int)
+    noavg       = bool(np.any(tavgfacs <= 1))
+    avgfacs     = sorted(set(int(f) for f in tavgfacs if f >= 2))
+    print(f"Searching {'at the original time resolution' if noavg else ''}"
+          f"{' and ' if (noavg and avgfacs) else ''}"
+          f"{'after averaging by '+', '.join(str(f) for f in avgfacs) if avgfacs else ''}")
+
     for fitsname in fitslist:    
-        tfdata      = fits.getdata(fitsname+".fits", ext=0)
-        psfdata     = fits.getdata(fitsname+"_psf.fits", ext=0)
-        if (tfdata.shape[1] > 1):
-            cubedata    = np.nanmean(tfdata, axis=1)
-            cubepsf     = np.nanmean(psfdata, axis=1)
-        else:
-            cubedata    = tfdata[:,0]
-            cubepsf     = psfdata[:,0]
-        nsmap       = np.load(fitsname+'_noisemap.npy')
-        print("Attempting to clean cube...")
-        cleancube (cubedata, cubepsf, argus.pipedir+"/spew/", nsmap, pars=pars)
-        searchcube (cubedata, argus.pipedir+"/spew/", nsmap, pars=pars)
+        with fits.open(fitsname+".fits") as hdulist, fits.open(fitsname+"_psf.fits") as hdulisp:
+            tfdata      = hdulist[0].data
+            psfdata     = hdulisp[0].data
+            if (tfdata.shape[1] > 1):
+                cubedata    = np.nanmean(tfdata, axis=1)
+                cubepsf     = np.nanmean(psfdata, axis=1)
+            else:
+                cubedata    = np.array(tfdata[:,0], dtype='float32')
+                cubepsf     = np.array(psfdata[:,0], dtype='float32')
+            if (avgfacs):
+                mjdtime     = np.array(hdulist[1].data['MJDSEC'])
+                dtsec       = hdulist[0].header['CDELT4']
+        del tfdata, psfdata
+
+        #   Original time resolution (TavgFacs contains 0 or 1)
+        if (noavg):
+            print("Attempting to clean cube at the original time resolution...")
+            nsmap       = np.load(fitsname+'_noisemap.npy')
+            candname    = pars['OutDir']+pars['CanDir']+os.path.basename(fitsname)
+            #   cleancube cleans a copy here, so cubedata stays unchanged for the averaged searches
+            cleaned     = cleancube (np.array(cubedata), cubepsf, argus.pipedir+"/spew/", nsmap, pars=pars)
+            searchcube (cleaned, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
+            del cleaned
+
+        #   After time averaging (TavgFacs values >= 2)
+        for tavg in avgfacs:
+            print(f"Time averaging by a factor of {tavg}")
+            nsmap       = np.load(fitsname+'_noisemap.npy') / np.sqrt(float(tavg))
+            for tmov in [0, tavg//2]:
+                avgcube, avgpsf, avgmjdsec  = timeavg (cubedata, cubepsf, mjdtime, dtsec, tavgfac=tavg, tshift=tmov, pars=None)
+                candname    = pars['OutDir']+pars['CanDir']+os.path.basename(fitsname)+f"_tavg{tavg}_shift{tmov}"
+                avgcube     = cleancube (avgcube, avgpsf, argus.pipedir+"/spew/", nsmap, pars=pars)
+                searchcube (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
 
     spell_timer("cleansweep", tstart)
-
-
-#   Clean and search for transients after time averaging
-if (argus.acleansweep):      
-    tstart      = time.perf_counter()
-    for fitsname in fitslist:    
-        hdulist     = fits.open(fitsname+".fits")
-        tfdata      = hdulist[0].data
-        mjdtime     = hdulist[1].data['MJDSEC']
-        dtsec       = hdulist[0].header['CDELT4']
-        hdulisp     = fits.open(fitsname+"_psf.fits")
-        psfdata     = hdulisp[0].data
-        if (tfdata.shape[1] > 1):
-            cubedata    = np.nanmean(tfdata, axis=1)
-            cubepsf     = np.nanmean(psfdata, axis=1)
-        else:
-            cubedata    = tfdata[:,0]
-            cubepsf     = psfdata[:,0]
-        nsmap       = np.load(fitsname+'_noisemap.npy')
-        print("Attempting to clean cube...")
-        hdulist.close()
-        hdulisp.close()
-
-        for tavg in pars['TavgFacs']:
-            print(f"Time averaging by a factor of {tavg}")
-            for tmov in [0, int(tavg/2)]:
-                nsmap       = np.load(fitsname+'_noisemap.npy') / np.sqrt(float(tavg))
-                avgcube, avgpsf, avgmjdsec  = timeavg (cubedata, psfdata, mjdtime, dtsec, tavgfac=tavg, tshift=tmov, pars=None)
-                cleancube (avgcube, avgpsf, argus.pipedir+"/spew/", nsmap, pars=pars)
-                searchcube (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars)
-
-    spell_timer("acleansweep", tstart)
         
     
 #   Search at a specific sky position

@@ -71,11 +71,6 @@ int cubecln (float *datac, float *datap, int datadim, int *dimlens, float *noise
             sflux[spi]  = maxval;
             spi++;
 
-            if ( spi >= spikemax ) {
-                printf("Triggers exceed limit (%d) at t = %d \n",spikemax,t);
-                break;
-            } 
-
             for(i = MAX(0, (i0-l)); i < MIN((i0-l+dimlens[1]), dimlens[1]); i++) {
                 for(j = MAX(0, (j0-m)); j < MIN((j0-m+dimlens[2]), dimlens[2]); j++) {
 
@@ -86,6 +81,12 @@ int cubecln (float *datac, float *datap, int datadim, int *dimlens, float *noise
                                     - (maxval/psfmax) * datap[p + x*dimlens[2] + y];
                 }
             }   
+
+            //  Stop only after the last spike has been subtracted
+            if ( spi >= spikemax ) {
+                printf("Triggers exceed limit (%d) at t = %d \n",spikemax,t);
+                break;
+            } 
             
             maxval  = gsl_stats_float_max(datac + p, 1, dimlens[2] * dimlens[1]);
             kmax    = gsl_stats_float_max_index(datac + p, 1, dimlens[2] * dimlens[1]);

@@ -338,8 +338,7 @@ def incan_args():
     #   Search at a specific sky position
     parser.add_argument("--getdspec", help = "Generate dynamic spectrum at a specific sky position", action='store_true')
     parser.add_argument("--mapnoise", help = "Generate spatial map of noise", action='store_true')
-    parser.add_argument("--cleansweep", help = "Clean and search for transients at the original time resolution", action='store_true')
-    parser.add_argument("--acleansweep", help = "Clean and search for transients after time averaging", action='store_true')
+    parser.add_argument("--cleansweep", help = "Clean and search for transients, with time averaging set by TavgFacs", action='store_true')
 
 
     parser.add_argument("--expecto_patronum", help = "What it says...", action='store_true')
@@ -367,8 +366,7 @@ def incan_spells():
 
     print("      --getdspec    - Generate dynamic spectrum at a specific sky position")
     print("      --mapnoise    - Generate spatial map of noise")
-    print("      --cleansweep  - Clean and search for transients at the original time resolution")
-    print("      --acleansweep - Clean and search for transients after time averaging\n")
+    print("      --cleansweep  - Clean and search for transients, with time averaging set by TavgFacs\n")
 
     print(" Casting options \n")
 
@@ -515,7 +513,7 @@ def show_fitscube(fitslist):
                 stem = stem[:-len(sfx)]
                 break
 
-        #   The cube itself, then its PSF cube (as used by cleansweep / acleansweep)
+        #   The cube itself, then its PSF cube (as used by cleansweep)
         _show_file(stem + '.fits', tag="Cube : ", rule="=")
         _show_file(stem + '_psf.fits', tag="PSF  : ", rule="-")
 
@@ -531,7 +529,7 @@ def spell_timer(spell, tstart):
     secs    = time.perf_counter() - tstart
     hh, rem = divmod(secs, 3600)
     mm, ss  = divmod(rem, 60)
-    print(f"\n  >>> {spell} took {int(hh):02d}:{int(mm):02d}:{ss:05.2f} (hh:mm:ss) <<<\n")
+    print(f"\n ( It took {int(hh):02d}:{int(mm):02d}:{ss:05.2f} to cast {spell} )\n")
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------
