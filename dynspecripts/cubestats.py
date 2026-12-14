@@ -133,7 +133,7 @@ def timeavg (cubedata, psfdata, mjdsecs, dtsec, tavgfac=1, tshift=0, pars=None):
 
     if (tavgfac <= 1):
         print("No averaging required...")
-        return(cubedata, mjdsecs)
+        return(cubedata, psfdata, mjdsecs)
 
     print(f"Original time resolution = {dtsec: .2f} seconds ")
 
@@ -156,8 +156,17 @@ def timeavg (cubedata, psfdata, mjdsecs, dtsec, tavgfac=1, tshift=0, pars=None):
         tstart      = tstart + ti
 
     avgmjdsecs  = np.array(avgmjdsecs)
-    print(f"After averaging length = {len(avgmjdsecs)} \
-                \n  resolution = {np.nanmedian(avgmjdsecs[1:] - avgmjdsecs[:-1]): .2f} sec")   
+
+    #   No complete bin, e.g. too few time steps, or CDELT4 not matching the MJDSEC spacing
+    if (len(avgmjdsecs) == 0):
+        print(f"\n  WARNING: no complete bins of {tavgfac} time steps (from step {tshift}) -- skipping this averaging")
+        print(f"           {len(mjdsecs)} time steps; CDELT4 = {dtsec} s; median MJDSEC spacing = "
+              f"{np.nanmedian(np.diff(mjdsecs)) if len(mjdsecs) > 1 else float('nan'):.2f} s\n")
+        return(None, None, avgmjdsecs)
+
+    print(f"After averaging length = {len(avgmjdsecs)}")
+    if (len(avgmjdsecs) > 1):
+        print(f"  resolution = {np.nanmedian(avgmjdsecs[1:] - avgmjdsecs[:-1]): .2f} sec")
 
     avgcube     = np.zeros((len(avgmjdsecs), cubedata.shape[1], cubedata.shape[2]), dtype='float32')
     avgpsf      = np.zeros((len(avgmjdsecs), psfdata.shape[1], psfdata.shape[2]), dtype='float32')

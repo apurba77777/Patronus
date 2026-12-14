@@ -207,7 +207,8 @@ int srchspike (float *datac, float *spikes, int datadim, int *dimlens, float *no
 
     gsl_set_error_handler_off();
 
-    int     t, i, j, i0, j0, l, m, p, spi, kmax, qmax;
+    int     t, i, j, i0, j0, l, m, spi, kmax, qmax;
+    long    p;
     float   maxval,drr;
 
     printf("\nSearching in a %d dimensional array (",datadim);
@@ -218,7 +219,7 @@ int srchspike (float *datac, float *spikes, int datadim, int *dimlens, float *no
     #pragma omp parallel for num_threads(thrds) private(i,j,i0,j0,l,m,p,spi,kmax,qmax,maxval,drr)
     for(t = 0; t < dimlens[0]; t++) {
 
-        p       = dimlens[2] * dimlens[1] * t ;
+        p       = (long) dimlens[2] * dimlens[1] * t ;
         float *plnim = (float *) malloc(dimlens[1]*dimlens[2]*sizeof(float));
 
         spi     = 0 ;

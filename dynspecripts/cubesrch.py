@@ -158,12 +158,21 @@ def searchcube (cubedata, spewdir, nsmap, pars=None, candname=None):
     if (candname is None):
         return(0)
 
+    half    = int(pars['LocNoise']) // 2                 #   Close-up of CimSize x CimSize pixels around each candidate
+
     for i in range(0, len(spikes)):
         tpl     = int(spikes[i,0])
+        i0, j0  = int(spikes[i,1]), int(spikes[i,2])
+        plane   = candplanes[tpl]
+        ilo, ihi    = max(0, i0-half), min(plane.shape[0], i0-half+int(pars['LocNoise']))
+        jlo, jhi    = max(0, j0-half), min(plane.shape[1], j0-half+int(pars['LocNoise']))
+
         fig     = plt.figure(figsize=(5,4))     
         ax5     = fig.add_subplot(111)
         
-        plt.imshow(candplanes[tpl], origin='lower', interpolation='none', aspect='auto', cmap='plasma')
+        #   Axes in pixel indices of the full plane (rows: first index, columns: second index)
+        plt.imshow(plane[ilo:ihi, jlo:jhi], origin='lower', interpolation='none', aspect='auto', cmap='plasma',
+                   extent=[jlo-0.5, jhi-0.5, ilo-0.5, ihi-0.5])
         plt.colorbar()
         ax5.set_title(f"t = {tpl}  pixel ({int(spikes[i,1])}, {int(spikes[i,2])})  S/N {spikes[i,4]:.1f} / {spikes[i,5]:.1f}", fontsize='small')
         plt.tight_layout()

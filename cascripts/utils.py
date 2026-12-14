@@ -402,6 +402,12 @@ def niffler (pars):
         print("Creating ",pars['OutDir']+pars['CanDir'])
         subprocess.run("mkdir "+pars['OutDir']+pars['CanDir'], shell=True)    
 
+    if (os.path.exists(pars['OutDir']+pars['NoiseDir'])):
+        print("Found ",pars['OutDir']+pars['NoiseDir'])
+    else:
+        print("Creating ",pars['OutDir']+pars['NoiseDir'])
+        subprocess.run("mkdir "+pars['OutDir']+pars['NoiseDir'], shell=True)    
+
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------
 

@@ -93,18 +93,18 @@ if (argus.cleansweep):
                 cubedata    = np.nanmean(tfdata, axis=1)
                 cubepsf     = np.nanmean(psfdata, axis=1)
             else:
-                cubedata    = copy.deepcopy(tfdata[:,0])
-                cubepsf     = copy.deepcopy(psfdata[:,0])
+                #   Native float32 copies (FITS data are big-endian), so that cleaning in place reaches them
+                cubedata    = np.array(tfdata[:,0], dtype='float32')
+                cubepsf     = np.array(psfdata[:,0], dtype='float32')
             hdr         = hdulist[0].header.copy()
             if (avgfacs):
                 mjdtime     = np.array(hdulist[1].data['MJDSEC'])
                 dtsec       = hdulist[0].header['CDELT4']
         del tfdata, psfdata
 
-        noisestem   = fitsname
-        plotstem    = pars['OutDir']+pars['PlotDir']+os.path.basename(fitsname)
+        noisestem   = pars['OutDir']+pars['NoiseDir']+os.path.basename(fitsname)      #   noise maps (.npy) and their plots
 
-        nsmap       = mapnoise (cubedata, hdr, argus.pipedir+"/spew/", pars, noisestem, plotstem, tag="_tavg1", ongpu=argus.ongpu)
+        nsmap       = mapnoise (cubedata, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem, tag="_tavg1", ongpu=argus.ongpu)
         print("\n\n ********     Attempting to clean cube at the original time resolution...\n\n")
         candname    = pars['OutDir']+pars['CanDir']+os.path.basename(fitsname)
         cleancube (cubedata, cubepsf, argus.pipedir+"/spew/", nsmap, pars=pars)
@@ -116,8 +116,10 @@ if (argus.cleansweep):
                 print(f"\n\n --------- Time averaging by a factor of {tavg}, sliding by {tmov} \n")
 
                 avgcube, avgpsf, avgmjdsec  = timeavg (cubedata, cubepsf, mjdtime, dtsec, tavgfac=tavg, tshift=tmov, pars=None)
+                if (avgcube is None):
+                    continue
                 candname    = pars['OutDir']+pars['CanDir']+os.path.basename(fitsname)+f"_tavg{tavg}_shift{tmov}"
-                nsmap       = mapnoise (avgcube, hdr, argus.pipedir+"/spew/", pars, noisestem, plotstem,
+                nsmap       = mapnoise (avgcube, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem,
                                         tag=f"_tavg{tavg}_shift{tmov}", ongpu=argus.ongpu)
                 cleancube (avgcube, avgpsf, argus.pipedir+"/spew/", nsmap, pars=pars)
                 searchcube (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
