@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 from astropy.io import fits
 from astropy.wcs import WCS
 from astropy.coordinates import SkyCoord
+from dynspecripts.plotfns import plot_noisemap, plot_noisehist
 
 #   --------------------------------------------------------------------------------------------------------------------------
 #   Calculate statistics of the data cube
@@ -54,7 +55,7 @@ def noisemap (cubedata, spewdir, pars=None):
     spatnoise   = np.ascontiguousarray(np.zeros((tdata.shape[0], tdata.shape[1]), dtype='float32'))
     datadims    = np.ascontiguousarray(tdata.shape, dtype='intc')
 
-    print(f"\nCube dimensions {tdata.shape} type {tdata.dtype}")
+    # print(f"\nCube dimensions {tdata.shape} type {tdata.dtype}")
     
     spew.calcubenoise.argtypes = [
         ctp.POINTER(ctp.c_float),
@@ -119,7 +120,7 @@ def noisemap_gpu (cubedata, spewdir, pars=None):
 
     cp.get_default_memory_pool().free_all_blocks()
 
-    print("\n   Returning noise map \n")
+    # print("\n   Returning noise map \n")
 
     return (spatnoise)
 #   -----------------------------------------------------------------------------------------------------
@@ -159,7 +160,7 @@ def timeavg (cubedata, psfdata, mjdsecs, dtsec, tavgfac=1, tshift=0, pars=None):
                 \n  resolution = {np.nanmedian(avgmjdsecs[1:] - avgmjdsecs[:-1]): .2f} sec")   
 
     avgcube     = np.zeros((len(avgmjdsecs), cubedata.shape[1], cubedata.shape[2]), dtype='float32')
-    avgpsf      = np.zeros((len(avgmjdsecs), cubedata.shape[1], cubedata.shape[2]), dtype='float32')
+    avgpsf      = np.zeros((len(avgmjdsecs), psfdata.shape[1], psfdata.shape[2]), dtype='float32')
 
     for i in range(0, len(avgmjdsecs)):
         avgcube[i]  = np.nanmean(cubedata[bindices[i]], axis=0)
@@ -168,3 +169,43 @@ def timeavg (cubedata, psfdata, mjdsecs, dtsec, tavgfac=1, tshift=0, pars=None):
     return(avgcube, avgpsf, avgmjdsecs)
 #   -----------------------------------------------------------------------------------------------------
 
+
+
+def mapnoise (cubedata, hdr, spewdir, pars, outstem, plotstem, tag="", ongpu=False):
+
+    #   Make the spatial noise map of a 3-D cube (time, FITS axis 2, FITS axis 1)
+    
+    #   hdr         = FITS header of the cube, used to orient the plot
+    #   outstem     = path and stem for the .npy file (e.g. tcubes/<cube>)
+    #   plotstem    = path and stem for the plots (e.g. plots/<cube>)
+    #   tag         = added to the file names, e.g. "_tavg2_shift1"
+    #   Returns the noise map in Jy, with FITS axis 1 along its rows (as cleancube/searchcube expect)
+
+    noisefn     = noisemap_gpu if (ongpu) else noisemap
+    print(f"\n   --- Noise map{tag} computed on the {'GPU' if (ongpu) else 'CPU'} \n")
+
+    spatpix     = (cubedata.shape[1], cubedata.shape[2])
+    spatnoise   = np.zeros((cubedata.shape[2], cubedata.shape[1]), dtype='float32')
+    subpix      = 1 + (np.array(spatpix) // pars['SubIms'])
+    print(f"   Cube spatial size {spatpix}")
+    print(f"       --- Dividing in {pars['SubIms']} sub-images of {subpix}")
+
+    for sx in range (0, pars['SubIms']):
+        xstart = sx * subpix[0]
+        xstop  = min(xstart + subpix[0], spatpix[0])
+        for sy in range (0, pars['SubIms']):
+            ystart = sy * subpix[1]
+            ystop  = min(ystart + subpix[1], spatpix[1])
+            if (xstart >= xstop or ystart >= ystop):
+                continue
+            tilecube    = np.transpose(cubedata[:, xstart:xstop, ystart:ystop], axes=(2,1,0))
+            nsmap       = noisefn (tilecube, spewdir, pars=pars)
+            spatnoise[ystart:ystop, xstart:xstop]   = nsmap
+            del nsmap, tilecube
+
+    np.save(outstem+tag+'_noisemap.npy', spatnoise)
+    plot_noisemap(spatnoise, hdr, plotstem+tag+'_noisemap.png')
+    plot_noisehist(spatnoise, plotstem+tag+'_noisehist.png')
+
+    return(spatnoise)
+#   -----------------------------------------------------------------------------------------------------

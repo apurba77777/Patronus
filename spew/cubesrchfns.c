@@ -18,14 +18,15 @@
 -------------------------------------------------------------------------------------------------------*/
 
 
-int cubecln (float *datac, float *datap, int datadim, int *dimlens, float *noise, int thrds, float sigthresh, float restbeam, int spikemax) {
+int cubecln (float *datac, float *datap, int datadim, int *dimlens, int *psflens, float *noise, int thrds, float sigthresh, float restbeam, int spikemax) {
 
 //  Function to clean cubes in place 
 
 //      datac       = datacube
-//      datap       = PSF cube
+//      datap       = PSF cube (same number of time planes; the planes may be smaller or larger than the image)
 //      datadim     = number of dimensions
 //      dimlens     = Array of dimension lengths (Time first)
+//      psflens     = Array of PSF cube dimension lengths (Time first)
 //      noise       = Noise map
 //      thrds       = Number of threads
 //      sigthresh   = Threshold in unit of noise RMS 
@@ -34,15 +35,19 @@ int cubecln (float *datac, float *datap, int datadim, int *dimlens, float *noise
 
     gsl_set_error_handler_off();
 
-    int     t, i, j, i0, j0, l, m, n, p, x, y, spi, kmax, qmax;
+    int     t, i, j, i0, j0, l, m, n, x, y, spi, kmax, qmax;
+    long    p, q;
     float   maxval,psfmax,drr;
 
     printf("\nCleaning a %d dimensional array (",datadim);
     for(i = 0; i < datadim; i++)
         printf(" %d ",dimlens[i]);
+    printf(") with a PSF cube of (");
+    for(i = 0; i < datadim; i++)
+        printf(" %d ",psflens[i]);
     printf(")\n\n");
 
-    #pragma omp parallel for num_threads(thrds) private(i,j,i0,j0,l,m,n,p,x,y,spi,kmax,qmax,maxval,psfmax,drr)
+    #pragma omp parallel for num_threads(thrds) private(i,j,i0,j0,l,m,n,p,q,x,y,spi,kmax,qmax,maxval,psfmax,drr)
     for(t = 0; t < dimlens[0]; t++) {
 
         int     spikex[spikemax], spikey[spikemax] ;
@@ -50,35 +55,38 @@ int cubecln (float *datac, float *datap, int datadim, int *dimlens, float *noise
 
         spi     = 0;
 
-        p       = dimlens[2] * dimlens[1] * t ;
+        p       = (long) dimlens[2] * dimlens[1] * t ;
+        q       = (long) psflens[2] * psflens[1] * t ;
         maxval  = gsl_stats_float_max(datac + p, 1, dimlens[2] * dimlens[1]);
         kmax    = gsl_stats_float_max_index(datac + p, 1, dimlens[2] * dimlens[1]);
         i0      = kmax / dimlens[2] ;
         j0      = kmax % dimlens[2] ;
 
+        //  PSF peak of this plane, in the PSF's own pixel grid
+        psfmax  = gsl_stats_float_max(datap + q, 1, psflens[2] * psflens[1]);
+        qmax    = gsl_stats_float_max_index(datap + q, 1, psflens[2] * psflens[1]);
+        l       = qmax / psflens[2] ;
+        m       = qmax % psflens[2] ;
+
         /*.......................... Clean spikes above threshold .......................*/
 
         while (maxval > noise[kmax]*sigthresh*0.8) {
-            printf("Cleaning at %d  %f  %d (%d %d) \n",t,(maxval/noise[kmax]),kmax,i0,j0);
-            
-            psfmax  = gsl_stats_float_max(datap + p, 1, dimlens[2] * dimlens[1]);
-            qmax    = gsl_stats_float_max_index(datap + p, 1, dimlens[2] * dimlens[1]);
-            l       = qmax / dimlens[2] ;
-            m       = qmax % dimlens[2] ;
+            // printf("Cleaning at %d  %f  %d (%d %d) \n",t,(maxval/noise[kmax]),kmax,i0,j0);
             
             spikex[spi] = i0;
             spikey[spi] = j0;
             sflux[spi]  = maxval;
             spi++;
 
-            for(i = MAX(0, (i0-l)); i < MIN((i0-l+dimlens[1]), dimlens[1]); i++) {
-                for(j = MAX(0, (j0-m)); j < MIN((j0-m+dimlens[2]), dimlens[2]); j++) {
+            //  PSF pixel (x,y) lands on image pixel (i0-l+x, j0-m+y); subtract where they overlap
+            for(x = MAX(0, (l-i0)); x < MIN(psflens[1], (l-i0+dimlens[1])); x++) {
+                for(y = MAX(0, (m-j0)); y < MIN(psflens[2], (m-j0+dimlens[2])); y++) {
 
-                    x   = MAX(0, (l-i0)) + (i - MAX(0, (i0-l))) ; 
-                    y   = MAX(0, (m-j0)) + (j - MAX(0, (j0-m))) ;
+                    i   = i0 - l + x ;
+                    j   = j0 - m + y ;
                     
-                    datac[p + i*dimlens[2] + j] = datac[p + i*dimlens[2] + j] 
-                                    - (maxval/psfmax) * datap[p + x*dimlens[2] + y];
+                    datac[p + (long) i*dimlens[2] + j] = datac[p + (long) i*dimlens[2] + j] 
+                                    - (maxval/psfmax) * datap[q + (long) x*psflens[2] + y];
                 }
             }   
 
@@ -96,6 +104,7 @@ int cubecln (float *datac, float *datap, int datadim, int *dimlens, float *noise
         }   
 
         /*------------------- Restore spikes as circular Gaussians ----------------------*/        
+        //  Restored over the same footprint as the PSF that was subtracted
         
         for ( n = 0; n < spi; n++) {
 
@@ -103,16 +112,16 @@ int cubecln (float *datac, float *datap, int datadim, int *dimlens, float *noise
             j0      = spikey[n] ;
             maxval  = sflux[n] ;
 
-            for(i = MAX(0, (i0-l)); i < MIN((i0-l+dimlens[1]), dimlens[1]); i++) {
-                for(j = MAX(0, (j0-m)); j < MIN((j0-m+dimlens[2]), dimlens[2]); j++) {
+            for(x = MAX(0, (l-i0)); x < MIN(psflens[1], (l-i0+dimlens[1])); x++) {
+                for(y = MAX(0, (m-j0)); y < MIN(psflens[2], (m-j0+dimlens[2])); y++) {
 
-                    x   = MAX(0, (l-i0)) + (i - MAX(0, (i0-l))) ; 
-                    y   = MAX(0, (m-j0)) + (j - MAX(0, (j0-m))) ;
+                    i   = i0 - l + x ;
+                    j   = j0 - m + y ;
 
                     drr = ((float) (i - i0))*((float) (i - i0)) +
                             ((float) (j - j0))*((float) (j - j0)) ; 
                     
-                    datac[p + i*dimlens[2] + j] = datac[p + i*dimlens[2] + j] 
+                    datac[p + (long) i*dimlens[2] + j] = datac[p + (long) i*dimlens[2] + j] 
                                     + (float) maxval*gsl_sf_exp( - 4 * M_LN2 * drr / (restbeam*restbeam));
                 }
             } 
@@ -195,6 +204,8 @@ int srchspike (float *datac, float *spikes, int datadim, int *dimlens, float *no
     //  sigthresh   = Threshold in unit of noise RMS 
     //  restbeam    = FWHM of restoring beam in pixels
     //  spikemax    = Maximum spikes to clean per time   
+
+    gsl_set_error_handler_off();
 
     int     t, i, j, i0, j0, l, m, p, spi, kmax, qmax;
     float   maxval,drr;

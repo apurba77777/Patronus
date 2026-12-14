@@ -24,7 +24,7 @@ def sym_ticks (ext, step):
 
 def plot_noisemap (spatnoise, hdr, outpng):
 
-    #   Plot a spatial noise map (in Jy, as made by mapnoise) in mJy, with RA along x and Dec along y.
+    #   Plot a spatial noise map (in Jy, as made by mapnoise()) in mJy, with RA along x and Dec along y.
     #   spatnoise rows follow FITS axis 1 and its columns FITS axis 2; hdr is the cube's FITS header.
     #   Axes show pixel offsets from the image centre, increasing with RA (to the left) and Dec (upwards).
 
@@ -61,7 +61,7 @@ def plot_noisemap (spatnoise, hdr, outpng):
     plt.tight_layout()
     plt.savefig(outpng, dpi=300)
     plt.close(fig)
-    print(f"Noise map saved to {outpng}")
+    print(f"\n ------- Noise map saved to {outpng}")
     # plt.show()
 
     return (0)
@@ -70,7 +70,7 @@ def plot_noisemap (spatnoise, hdr, outpng):
 
 def plot_noisehist (spatnoise, outpng, nbins=100):
 
-    #   Histogram of the noise values (in Jy, as made by mapnoise) in a noise map, shown in mJy on a log scale
+    #   Histogram of the noise values (in Jy, as made by mapnoise()) in a noise map, shown in mJy on a log scale
     #   with ticks a factor of 2 apart. NaN/Inf and non-positive pixels are left out; the median and the
     #   5th-95th percentile range are marked.
 
@@ -113,7 +113,7 @@ def plot_noisehist (spatnoise, outpng, nbins=100):
     plt.tight_layout()
     plt.savefig(outpng, dpi=150)
     plt.close(fig)
-    print(f"Noise histogram saved to {outpng}  (median {med:.4g} mJy, 5-95% {plo:.4g}-{phi:.4g} mJy)")
+    print(f"\n             Noise histogram saved to {outpng}")
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------

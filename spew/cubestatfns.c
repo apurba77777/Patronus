@@ -43,10 +43,10 @@ int calcubenoise (float *datac, int datadim, int *dimlens, float *noise, int thr
     const size_t ny = (size_t) dimlens[1];
     const size_t nz = (size_t) dimlens[2];
 
-    printf("\nComputing noise in a %d dimensional array (",datadim);
-    for(i = 0; i < datadim; i++)
-        printf(" %d ",dimlens[i]);
-    printf(")\n");
+    // printf("\nComputing noise in a %d dimensional array (",datadim);
+    // for(i = 0; i < datadim; i++)
+    //     printf(" %d ",dimlens[i]);
+    // printf(")\n");
 
     int failed = 0;
 
@@ -100,7 +100,7 @@ int calcubenoise (float *datac, int datadim, int *dimlens, float *noise, int thr
         return -2;
     }
 
-    printf("\n   Returning noise map \n");
+    // printf("\n   Returning noise map \n");
 
     return 0;
 }
