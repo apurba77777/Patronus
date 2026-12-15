@@ -83,7 +83,11 @@ if (argus.cleansweep):
     avgfacs     = sorted(set(int(f) for f in np.atleast_1d(tavgraw) if int(f) >= 2))
 
     print("\n\n *** Searching at the original time resolution"
-          + (f", then after averaging by {', '.join(str(f) for f in avgfacs)}" if avgfacs else " only ***\n\n"))
+          + (f", then after averaging by {', '.join(str(f) for f in avgfacs)}" if avgfacs else " only") + " ***\n")
+
+    srchfn      = searchcube_gpu if (argus.ongpu) else searchcube         #   --ongpu: search on the GPU
+    cleanfn     = cleancube_gpu if (argus.ongpu) else cleancube           #   --ongpu: clean on the GPU
+    allcands    = {}        #   {cube name: array of candidates}, columns as in add_timescale()
 
     for fitsname in fitslist:    
         with fits.open(fitsname+".fits") as hdulist, fits.open(fitsname+"_psf.fits") as hdulisp:
@@ -97,32 +101,52 @@ if (argus.cleansweep):
                 cubedata    = np.array(tfdata[:,0], dtype='float32')
                 cubepsf     = np.array(psfdata[:,0], dtype='float32')
             hdr         = hdulist[0].header.copy()
+            mjdtime     = np.array(hdulist[1].data['MJDSEC'])
             if (avgfacs):
-                mjdtime     = np.array(hdulist[1].data['MJDSEC'])
                 dtsec       = hdulist[0].header['CDELT4']
         del tfdata, psfdata
 
+        print("\n\n ***********************************************")
+        print(" Working at the original time resolution...\n")
+
+        print("   Computing noise map...")
         noisestem   = pars['OutDir']+pars['NoiseDir']+os.path.basename(fitsname)      #   noise maps (.npy) and their plots
 
         nsmap       = mapnoise (cubedata, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem, tag="_tavg1", ongpu=argus.ongpu)
-        print("\n\n ********     Attempting to clean cube at the original time resolution...\n\n")
+
         candname    = pars['OutDir']+pars['CanDir']+os.path.basename(fitsname)
-        cleancube (cubedata, cubepsf, argus.pipedir+"/spew/", nsmap, pars=pars)
-        searchcube (cubedata, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
+        print("   Attempting to clean...")
+        cleanfn (cubedata, cubepsf, argus.pipedir+"/spew/", nsmap, pars=pars)
+
+        print("   Searching...")
+        spikes      = srchfn (cubedata, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
+        candlist    = [ add_timescale(spikes, 1, 0, mjdtime) ]
 
         #   After time averaging (TavgFacs values >= 2)
         for tavg in avgfacs:
             for tmov in [0, tavg//2]:
-                print(f"\n\n --------- Time averaging by a factor of {tavg}, sliding by {tmov} \n")
+                print("\n\n ***********************************************")
+                print(f" Time averaging by a factor of {tavg}, sliding by {tmov} \n")
 
                 avgcube, avgpsf, avgmjdsec  = timeavg (cubedata, cubepsf, mjdtime, dtsec, tavgfac=tavg, tshift=tmov, pars=None)
                 if (avgcube is None):
                     continue
+
+                print("   Computing noise map...")
                 candname    = pars['OutDir']+pars['CanDir']+os.path.basename(fitsname)+f"_tavg{tavg}_shift{tmov}"
                 nsmap       = mapnoise (avgcube, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem,
                                         tag=f"_tavg{tavg}_shift{tmov}", ongpu=argus.ongpu)
-                cleancube (avgcube, avgpsf, argus.pipedir+"/spew/", nsmap, pars=pars)
-                searchcube (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
+
+                print("   Attempting to clean...")                
+                cleanfn (avgcube, avgpsf, argus.pipedir+"/spew/", nsmap, pars=pars)
+
+                print("   Searching...")
+                spikes      = srchfn (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
+                candlist.append( add_timescale(spikes, tavg, tmov, avgmjdsec) )
+
+        #   All detections of this cube, from every time resolution, in one list
+        allcands[os.path.basename(fitsname)]    = np.vstack(candlist)
+        print_candsummary (os.path.basename(fitsname), allcands[os.path.basename(fitsname)])
 
     spell_timer("cleansweep", tstart)
 

@@ -117,3 +117,41 @@ def plot_noisehist (spatnoise, outpng, nbins=100):
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------
+
+
+def plot_candidates (spikes, candplanes, boxsize, candname):
+
+    #   Close-up plots of candidates, one PNG per spike
+    #   spikes      = array of rows [t, px, py, maxv, tsnr, psnr] (px, py: row and column in the plane)
+    #   candplanes  = dict {t: 2-D plane} holding the image plane of every t in spikes
+    #   boxsize     = close-up size in pixels (boxsize x boxsize, cut at the image edges)
+    #   candname    = path and file stem; files are <candname>_t<t>_x<px>_y<py>.png
+
+    half    = int(boxsize) // 2
+
+    for i in range(0, len(spikes)):
+        tpl     = int(spikes[i,0])
+        i0, j0  = int(spikes[i,1]), int(spikes[i,2])
+        plane   = candplanes[tpl]
+        ilo, ihi    = max(0, i0-half), min(plane.shape[0], i0-half+int(boxsize))
+        jlo, jhi    = max(0, j0-half), min(plane.shape[1], j0-half+int(boxsize))
+
+        fig     = plt.figure(figsize=(5,4))     
+        ax5     = fig.add_subplot(111)
+        
+        #   Axes in pixel indices of the full plane (rows: first index, columns: second index)
+        plt.imshow(plane[ilo:ihi, jlo:jhi], origin='lower', interpolation='none', aspect='auto', cmap='plasma',
+                   extent=[jlo-0.5, jhi-0.5, ilo-0.5, ihi-0.5])
+        plt.colorbar()
+        ax5.set_title(f"t = {tpl}  pixel ({i0}, {j0})  S/N {spikes[i,4]:.1f} / {spikes[i,5]:.1f}", fontsize='small')
+        plt.tight_layout()
+        candpng = f"{candname}_t{tpl:05d}_x{i0:05d}_y{j0:05d}.png"
+        plt.savefig(candpng, dpi=300)
+        plt.close(fig)
+        # plt.show()   
+
+    if (len(spikes) > 0):
+        print(f"  Candidate plots saved as {candname}_t*.png")
+
+    return (0)
+#   --------------------------------------------------------------------------------------------------------------------------
