@@ -109,7 +109,7 @@ echo "Running command"
 echo ${incmd} 
 if [ "$sln" != "" ]
 then
-    ${incmd} |& tee -a ${logfile}
+    ${incmd} #|& tee -a ${logfile}
 else
     ${incmd}
 fi
