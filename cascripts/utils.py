@@ -281,10 +281,10 @@ def patronus_charm (args):
 
     ptype   = ( (sum(ord(c) for c in caster) + sum(ord(c) for c in spls[0])) % 9 ) + 1
 
-    if ( ("darwin" in ".".join(wands)) or ("mac" in ".".join(wands)) or ("mac" in ".".join(spls)) ):
-        patid   = f"{args.pipedir}/patlib/ipat.txt"
+    #if ( ("darwin" in ".".join(wands)) or ("mac" in ".".join(wands)) or ("mac" in ".".join(spls)) ):
+    #    patid   = f"{args.pipedir}/patlib/ipat.txt"
 
-    elif ( ("jit" in caster) or ("sur" in caster) or ("dal" in caster) or ("jit" in ".".join(spls)) or ("sur" in ".".join(spls)) ):
+    if ( ("jit" in caster) or ("sur" in caster) or ("dal" in caster) or ("jit" in ".".join(spls)) or ("sur" in ".".join(spls)) ):
         patid   = f"{args.pipedir}/patlib/c_1_0.txt"
     
     elif ( ("rna" in caster) or ("das" in caster) or ("budo" in caster) or ("rna" in ".".join(spls)) or ("das" in ".".join(spls)) ):
