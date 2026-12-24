@@ -5,7 +5,6 @@ import matplotlib.pyplot as plt
 from astropy.io import fits
 from astropy.wcs import WCS
 from astropy.coordinates import SkyCoord
-from dynspecripts.plotfns import plot_candidates
 
 #   --------------------------------------------------------------------------------------------------------------------------
 #   Calculate statistics of the data cube
@@ -276,8 +275,9 @@ def subtract_spikes (cubedata, spikes, restbeam, boxfac=5.0):
 def searchcube (cubedata, spewdir, nsmap, pars=None, candname=None):
 
     #   Search for spikes in the data cube, then subtract the detected spikes from cubedata in place
-    #   candname    = path and file stem for the candidate plots (None: no plots)
-    #   Returns the detections as an array of rows [t, px, py, maxv, tsnr, psnr]
+    #   candname    = no longer used (candidate plots are made after refinecands)
+    #   Returns (spikes, cutouts): the detections as an array of rows [t, px, py, maxv, tsnr, psnr],
+    #   and a LocNoise x LocNoise cut-out around each (see finish_search)
 
     spew        = ctp.CDLL( os.path.abspath(f"{spewdir}/cubesrchfns.so") ) 
     #int srchspike (float *datac, float *spikes, int datadim, int *dimlens, float *noise, 
@@ -326,27 +326,37 @@ def searchcube (cubedata, spewdir, nsmap, pars=None, candname=None):
 #   -----------------------------------------------------------------------------------------------------
 
 
-def finish_search (cubedata, tdata, spikes, pars, candname):
+def finish_search (cubedata, tdata, spikes, pars, candname=None):
 
-    #   Common last steps of searchcube and searchcube_gpu: plot the candidates (from the planes as
-    #   searched) and subtract the detections from cubedata in place. Returns the spikes.
+    #   Common last steps of searchcube and searchcube_gpu: cut out a LocNoise x LocNoise box around each
+    #   detection (from the plane as searched, before subtraction), then subtract the detections from
+    #   cubedata in place. Returns (spikes, cutouts).
+    #   cutouts     = float32 array [len(spikes), LocNoise, LocNoise]; box k is centred on spike k and
+    #                 starts at row px - LocNoise//2, column py - LocNoise//2 (NaN outside the image)
+    #   candname    = no longer used (candidate plots are made after refinecands)
 
     print(f"\n  Found {len(spikes)} objects")
 
-    #   Keep the planes with detections for the candidate plots, then remove the detections from the cube
-    candplanes  = {int(t): np.array(tdata[int(t)]) for t in np.unique(spikes[:,0])} if (candname is not None) else {}
+    box         = int(pars['LocNoise'])
+    half        = box // 2
+    ny, nx      = tdata.shape[1], tdata.shape[2]
+    cutouts     = np.full((len(spikes), box, box), np.nan, dtype='float32')
+    for k in range(len(spikes)):
+        t, i0, j0   = int(spikes[k, 0]), int(spikes[k, 1]), int(spikes[k, 2])
+        ilo, jlo    = i0 - half, j0 - half
+        ia, ib      = max(0, ilo), min(ny, ilo + box)
+        ja, jb      = max(0, jlo), min(nx, jlo + box)
+        cutouts[k, ia-ilo:ib-ilo, ja-jlo:jb-jlo]    = tdata[t, ia:ib, ja:jb]
+
     subtract_spikes (cubedata, spikes, pars['RestBeam'])
 
-    if (candname is not None):
-        plot_candidates (spikes, candplanes, pars['LocNoise'], candname)
-
-    return (spikes)
+    return (spikes, cutouts)
 #   -----------------------------------------------------------------------------------------------------
 
 
 def searchcube_gpu (cubedata, spewdir, nsmap, pars=None, candname=None, xp=None):
 
-    #   GPU (CuPy) version of searchcube: same inputs, outputs and side effects.
+    #   GPU (CuPy) version of searchcube: same inputs, outputs (spikes, cutouts) and side effects.
     #   It follows srchspike step by step, but works on all time planes of a slab at once:
     #   every pass finds the peak of each plane still being searched, tests it against the noise map
     #   (SigThresh) and the local MAD in a LocNoise box (ImgThresh), records it if it passes both,
@@ -538,15 +548,16 @@ def refinecands (cands, restbeam, tstep):
     #                                 time                mjdsec of the burst's highest-psnr detection
     #                                 tsnr, psnr          time-domain and image-plane S/N of that detection
     #                                 tavg                its averaging factor
+    #                                 row                 its row in the input list (also for its cut-out)
     #                                 detections          list of its detections, in time order, each with
-    #                                                     time, width, tavg, tshift, t, tsnr, psnr, maxv
+    #                                                     time, width, tavg, tshift, t, tsnr, psnr, maxv, row
 
     cands       = np.asarray(cands, dtype='float64')
     if (len(cands) == 0):
         return (np.zeros((0, cands.shape[1] + 1 if cands.ndim == 2 else 10)), {})
 
     order       = np.argsort(-cands[:, 5], kind='stable')        #   highest psnr first (ties: as listed)
-    cands       = cands[order]
+    cands       = cands[order]                                  #   order[n]: row of cands[n] in the input
     alive       = np.ones(len(cands), dtype=bool)
     owner       = np.arange(len(cands))                         #   row of the candidate each detection joined
     rb2         = float(restbeam)**2
@@ -569,6 +580,7 @@ def refinecands (cands, restbeam, tstep):
     candinfo    = {}
     for k, i in enumerate(keep):
         dets        = cands[owner == i]
+        detrow      = order[owner == i]                         #   rows of these detections in the input
         half        = 0.5 * dets[:, 6] * tstep
         tlo, thi    = dets[:, 8] - half, dets[:, 8] + half
         tord        = np.lexsort((thi, tlo))
@@ -588,9 +600,10 @@ def refinecands (cands, restbeam, tstep):
             bu['tsnr']  = dets[best, 4]
             bu['psnr']  = dets[best, 5]
             bu['tavg']  = int(dets[best, 6])
+            bu['row']   = int(detrow[best])
             bu['detections']    = [{'time': dets[j, 8], 'width': dets[j, 6] * tstep, 'tavg': int(dets[j, 6]),
                                     'tshift': int(dets[j, 7]), 't': int(dets[j, 0]), 'tsnr': dets[j, 4],
-                                    'psnr': dets[j, 5], 'maxv': dets[j, 3]} for j in rows]
+                                    'psnr': dets[j, 5], 'maxv': dets[j, 3], 'row': int(detrow[j])} for j in rows]
 
         candinfo[k] = {'px': int(cands[i, 1]), 'py': int(cands[i, 2]), 'ndet': len(dets),
                        'nbursts': len(bursts), 'bursts': bursts}

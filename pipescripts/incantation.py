@@ -127,13 +127,25 @@ if (argus.cleansweep):
 
             nsmap       = mapnoise (cubedata, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem, tag="_tavg1", ongpu=argus.ongpu)
 
-            candname    = pars['OutDir']+pars['CanDir']+cubename
             print("   Attempting to clean...")
             cleanfn (cubedata, cubepsf, argus.pipedir+"/spew/", nsmap, pars=pars)
 
+            #   Cut-outs around the detections, kept for the candidate plots (in scratch files when the
+            #   working cubes are); cutstore[n] holds those of search n
+            cutstore    = []
+            def keep_cuts (cuts):
+                if (onscratch and len(cuts) > 0):
+                    stored      = alloc_cube(cuts.shape, f"{scrstem}_cutouts{len(cutstore)}.dat", scratch)
+                    stored[:]   = cuts
+                    cutstore.append(stored)
+                else:
+                    cutstore.append(cuts)
+
             print("   Searching...")
-            spikes      = srchfn (cubedata, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
+            spikes, cuts    = srchfn (cubedata, argus.pipedir+"/spew/", nsmap, pars=pars)
             candlist    = [ add_timescale(spikes, 1, 0, mjdtime) ]
+            keep_cuts(cuts)
+            del cuts
 
             #   After time averaging (TavgFacs values >= 2)
             for tavg in avgfacs:
@@ -149,7 +161,6 @@ if (argus.cleansweep):
                         continue
 
                     print("   Computing noise map...")
-                    candname    = pars['OutDir']+pars['CanDir']+cubename+tag
                     nsmap       = mapnoise (avgcube, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem,
                                             tag=tag, ongpu=argus.ongpu)
 
@@ -157,8 +168,10 @@ if (argus.cleansweep):
                     cleanfn (avgcube, avgpsf, argus.pipedir+"/spew/", nsmap, pars=pars)
 
                     print("   Searching...")
-                    spikes      = srchfn (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
+                    spikes, cuts    = srchfn (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars)
                     candlist.append( add_timescale(spikes, tavg, tmov, avgmjdsec) )
+                    keep_cuts(cuts)
+                    del cuts
 
                     #   Free this averaged cube before making the next one
                     del avgcube, avgpsf
@@ -171,15 +184,29 @@ if (argus.cleansweep):
             print_candsummary (cubename, allcands[cubename], refcands[cubename], candinfo[cubename])
             save_candidates (refcands[cubename], candinfo[cubename], hdr, pars['OutDir']+pars['CanDir']+cubename)
 
-            #   Mark the candidates on the reference images of the field (skipped if there are none)
-            candra, canddec = cand_radec(refcands[cubename], hdr)
+            #   Reference images of the field, read once (an empty list if there are none)
+            refs        = load_refimgs (pars.get('RefDir', ''), pars.get('RefImgs'))
             radesys     = str(hdr.get('RADESYS', 'ICRS')).strip().lower()
-            plot_refimg_cands (candra, canddec, pars.get('RefDir', ''), pars.get('RefImgs'),
-                               pars['OutDir']+pars['CanDir']+cubename, frame=radesys if radesys in ('icrs', 'fk5', 'fk4') else 'icrs')
+            frame       = radesys if radesys in ('icrs', 'fk5', 'fk4') else 'icrs'
+
+            #   Mark the candidates on the reference images (skipped if there are none)
+            candra, canddec = cand_radec(refcands[cubename], hdr)
+            plot_refimg_cands (candra, canddec, refs, pars['OutDir']+pars['CanDir']+cubename, frame=frame)
+
+            #   One figure per unique candidate: its brightest bursts, and close-ups on the reference images
+            cutoffs     = np.cumsum([0] + [len(c) for c in cutstore])
+            cutmb       = sum(c.nbytes for c in cutstore) / 1024**2
+            print(f"\n   Making candidate plots ({int(cutoffs[-1])} cut-outs, {cutmb:.0f} MB)")
+            def getcut (row, cutstore=cutstore, cutoffs=cutoffs, rows=allcands[cubename]):
+                n       = int(np.searchsorted(cutoffs, row, side='right') - 1)
+                return (cutstore[n][row - cutoffs[n]], int(rows[row, 1]), int(rows[row, 2]))
+            plot_candidates (refcands[cubename], candinfo[cubename], getcut, hdr, refs, pars,
+                             pars['OutDir']+pars['CanDir']+cubename, frame=frame)
+            del refs, cutstore, getcut
 
         finally:
             #   Remove the scratch files of this cube, also if something went wrong
-            cubedata    = cubepsf   = avgcube   = avgpsf    = None
+            cubedata    = cubepsf   = avgcube   = avgpsf    = cutstore  = None
             if (scratch or avgscratch):
                 free_scratch(avgscratch)
                 free_scratch(scratch)

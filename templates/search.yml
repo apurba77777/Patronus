@@ -41,8 +41,6 @@ MaxSrc:       10                        #   Maximum sources per time plane to cl
 LocNoise:     200                       #   Box size to calculate local noise in the image
 TavgFacs:     [2,4]                     #   Time averaging factors
 
-#   Detection candidates
-
 
 #   Reference images and catalogues
 
@@ -50,6 +48,10 @@ RefImgs:                                #   List of reference image FITSfiles (w
     - GPP16_continuum
 
 
+#   Detection candidates
+
+MaxBrsts:     3                         #   Maximum events for the same candidate to plot
+CloseUp:      60                        #   Size of the reference-image close-ups (arcsec)
 
 
 
