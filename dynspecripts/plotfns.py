@@ -1,7 +1,8 @@
 import os,sys
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.ticker import FixedLocator, NullLocator, FormatStrFormatter
+from matplotlib.ticker import FixedLocator, NullLocator, FormatStrFormatter, FuncFormatter
+from matplotlib.colors import PowerNorm
 
 #   --------------------------------------------------------------------------------------------------------------------------
 #   Functions for plotting 
@@ -152,6 +153,97 @@ def plot_candidates (spikes, candplanes, boxsize, candname):
 
     if (len(spikes) > 0):
         print(f"  Candidate plots saved as {candname}_t*.png")
+
+    return (0)
+#   --------------------------------------------------------------------------------------------------------------------------
+
+
+def plot_refimg_cands (ra, dec, refdir, refimgs, outstem, frame='icrs'):
+
+    #   Mark the candidates on each reference image, in WCS coordinates, as small unfilled cyan circles
+    #   ra, dec     = candidate positions in degrees (e.g. from cand_radec), in the given frame
+    #   refdir      = directory of the reference images
+    #   refimgs     = list of reference image FITS files (without .fits); None or empty: nothing to do
+    #   outstem     = path and file stem of the plots: <outstem>_on_<image>.png
+    #   frame       = sky frame of ra, dec ('icrs', 'fk5', ...); converted to each image's own frame
+
+    import warnings
+    from astropy.io import fits
+    from astropy.wcs import WCS, FITSFixedWarning
+    from astropy.coordinates import SkyCoord
+    import astropy.units as u
+
+    if (not refimgs):
+        print("  No reference images (RefImgs) given -- skipping the reference image plots")
+        return (0)
+    if (len(ra) == 0):
+        print("  No candidates -- skipping the reference image plots")
+        return (0)
+    if (isinstance(refimgs, str)):
+        refimgs = [refimgs]
+
+    cands   = SkyCoord(np.asarray(ra) * u.deg, np.asarray(dec) * u.deg, frame=frame)
+
+    for refname in refimgs:
+        refname = str(refname)
+        fname   = os.path.join(refdir, refname if refname.lower().endswith(('.fits', '.fit')) else refname + '.fits')
+        if (not os.path.exists(fname)):
+            print(f"  Reference image {fname} not found -- skipping it")
+            continue
+
+        #   First HDU with an image; extra axes (frequency, Stokes) are taken at their first plane
+        with fits.open(fname, mode='denywrite') as hdul:
+            hdu     = next((h for h in hdul if (h.data is not None and h.data.ndim >= 2)), None)
+            if (hdu is None):
+                print(f"  No image found in {fname} -- skipping it")
+                continue
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", category=FITSFixedWarning)
+                full    = WCS(hdu.header)
+            if (not full.has_celestial or (full.wcs.lng, full.wcs.lat) not in ((0, 1), (1, 0))):
+                print(f"  {fname} has no sky axes as its first two axes -- skipping it")
+                continue
+            rwcs    = full.celestial
+            img     = np.array(hdu.data[(0,) * (hdu.data.ndim - 2)], dtype='float32')
+            bunit   = str(hdu.header.get('BUNIT', '')).strip()
+
+        ny, nx  = img.shape
+        xpix, ypix  = rwcs.world_to_pixel(cands)
+        inside  = (xpix >= -0.5) & (xpix < nx - 0.5) & (ypix >= -0.5) & (ypix < ny - 0.5)
+
+        fig     = plt.figure(figsize=(12, 10))
+        ax      = fig.add_subplot(111, projection=rwcs)
+        good    = np.isfinite(img)
+        #   Colour range from the noise s = 1.48 x MAD in a central box one tenth of the image on each side:
+        #   -10 s to 100 s, square-root-like stretch (power law, gamma 0.5). Full range if s cannot be found.
+        by, bx  = max(1, ny // 10), max(1, nx // 10)
+        cbox    = img[(ny - by)//2:(ny - by)//2 + by, (nx - bx)//2:(nx - bx)//2 + bx]
+        cbox    = cbox[np.isfinite(cbox)]
+        rms     = 1.48 * float(np.median(np.abs(cbox - np.median(cbox)))) if (cbox.size > 0) else 0.0
+        if (rms > 0):
+            vmin, vmax  = -2.0 * rms, 20.0 * rms
+        else:
+            vmin, vmax  = (float(img[good].min()), float(img[good].max())) if (good.any()) else (0.0, 1.0)
+            print(f"  Could not estimate the noise at the centre of {fname}; using the full pixel range")
+        im      = ax.imshow(img, origin='lower', interpolation='none', cmap='magma',
+                            norm=PowerNorm(gamma=0.5, vmin=vmin, vmax=vmax))
+        ax.scatter(xpix[inside], ypix[inside], s=40, facecolors='none', edgecolors='cyan', linewidths=1.0, alpha=0.8)
+        ax.set_xlim(-0.5, nx - 0.5)
+        ax.set_ylim(-0.5, ny - 0.5)
+        ax.coords[0].set_axislabel("Right Ascension")
+        ax.coords[1].set_axislabel("Declination")
+        #   Half the default colour bar width; tick labels in mJy (the image is taken to be in Jy)
+        cbar    = fig.colorbar(im, ax=ax, pad=0.02, aspect=40)
+        cbar.ax.yaxis.set_major_formatter(FuncFormatter(lambda val, pos: f"{val*1e3:g}"))
+        cbar.set_label("mJy/beam" if ('beam' in bunit.lower()) else "mJy")
+        ax.set_title(f"{int(inside.sum())} of {len(ra)} candidates on {os.path.basename(fname)}", fontsize='small')
+        plt.tight_layout()
+        outpng  = f"{outstem}_on_{os.path.splitext(os.path.basename(fname))[0]}.png"
+        plt.savefig(outpng, dpi=300)
+        plt.close(fig)
+
+        nout    = int((~inside).sum())
+        print(f"  Candidates marked on {fname}: {outpng}" + (f"  ({nout} outside the image)" if nout else ""))
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------

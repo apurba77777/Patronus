@@ -1,4 +1,5 @@
 import os,sys
+import shutil
 import warnings
 import numpy as np
 import ctypes as ctp
@@ -100,10 +101,10 @@ def noisemap_gpu (cubedata, spewdir, pars=None):
     nx, ny, nz  = np.shape(cubedata)
     spatnoise   = np.empty((nx, ny), dtype='float32')
 
-    #   Slab size: the slab plus about three working copies (medians and |x - median|) on the GPU
+    #   Slab size
     freemem, totmem = cp.cuda.Device().mem_info
     rowbytes    = ny * nz * 4 * 4
-    slab        = int(max(1, min(nx, (0.8 * freemem) // rowbytes)))
+    slab        = int(max(1, min(nx, (0.5 * freemem) // rowbytes)))
 
     print(f"\nComputing noise in a 3 dimensional array ({nx} {ny} {nz}) on GPU {cp.cuda.Device().id}")
     print(f"   {freemem/1e9:.1f} of {totmem/1e9:.1f} GB free; {-(-nx // slab)} slab(s) of up to {slab} rows")
@@ -127,9 +128,10 @@ def noisemap_gpu (cubedata, spewdir, pars=None):
 
 
 
-def timeavg (cubedata, psfdata, mjdsecs, dtsec, tavgfac=1, tshift=0, pars=None):
+def timeavg (cubedata, psfdata, mjdsecs, dtsec, tavgfac=1, tshift=0, pars=None, alloc=None):
 
     #   Average datacubes in time
+    #   alloc       = function (shape, kind) giving the arrays for the averaged cube ('cube') and PSF ('psf')
 
     if (tavgfac <= 1):
         print("No averaging required...")
@@ -168,8 +170,12 @@ def timeavg (cubedata, psfdata, mjdsecs, dtsec, tavgfac=1, tshift=0, pars=None):
     if (len(avgmjdsecs) > 1):
         print(f"  resolution = {np.nanmedian(avgmjdsecs[1:] - avgmjdsecs[:-1]): .2f} sec")
 
-    avgcube     = np.zeros((len(avgmjdsecs), cubedata.shape[1], cubedata.shape[2]), dtype='float32')
-    avgpsf      = np.zeros((len(avgmjdsecs), psfdata.shape[1], psfdata.shape[2]), dtype='float32')
+    if (alloc is None):
+        avgcube = np.zeros((len(avgmjdsecs), cubedata.shape[1], cubedata.shape[2]), dtype='float32')
+        avgpsf  = np.zeros((len(avgmjdsecs), psfdata.shape[1], psfdata.shape[2]), dtype='float32')
+    else:
+        avgcube = alloc((len(avgmjdsecs), cubedata.shape[1], cubedata.shape[2]), 'cube')
+        avgpsf  = alloc((len(avgmjdsecs), psfdata.shape[1], psfdata.shape[2]), 'psf')
 
     for i in range(0, len(avgmjdsecs)):
         avgcube[i]  = np.nanmean(cubedata[bindices[i]], axis=0)
@@ -217,4 +223,133 @@ def mapnoise (cubedata, hdr, spewdir, pars, outstem, plotstem, tag="", ongpu=Fal
     plot_noisehist(spatnoise, plotstem+tag+'_noisehist.png')
 
     return(spatnoise)
+#   -----------------------------------------------------------------------------------------------------
+
+
+def available_ram ():
+
+    #   Memory available to this process in bytes (Linux MemAvailable, or psutil); None if unknown
+
+    try:
+        import psutil
+        return (int(psutil.virtual_memory().available))
+    except Exception:
+        pass
+    try:
+        with open('/proc/meminfo') as fmem:
+            for line in fmem:
+                if (line.startswith('MemAvailable:')):
+                    return (int(line.split()[1]) * 1024)
+    except Exception:
+        pass
+
+    return (None)
+#   -----------------------------------------------------------------------------------------------------
+
+
+def need_scratch (cubeshape, psfshape, avgfacs, pars, workdir="."):
+
+    #   Decide whether the working cubes of cleansweep go into scratch files on disk (in workdir)
+    #   instead of memory: when ForceScratch is set, or when the estimated peak memory use is more than
+    #   the memory available. Stops with an error if the disk does not have room for the scratch files.
+    #   cubeshape, psfshape = (time, rows, columns) of the channel-averaged cube and PSF cube
+
+    gb          = 1024**3
+    cubebytes   = float(np.prod(cubeshape)) * 4
+    psfbytes    = float(np.prod(psfshape)) * 4
+    avgfrac     = (1.0 / min(avgfacs)) if (avgfacs) else 0.0        #   largest averaged cube, relative
+    tilebytes   = cubebytes / pars['SubIms']**2                     #   copy of one noise-map tile
+    readbytes   = 1.5 * gb                                          #   reading in chunks, and other work
+
+    #   In memory: the cube, its PSF, one averaged cube and PSF at a time, a noise tile, and some work
+    ramneed     = 1.15 * ((cubebytes + psfbytes) * (1.0 + avgfrac) + tilebytes + readbytes)
+    #   With scratch files: only the noise tile and the working memory
+    scrneed     = 1.15 * (tilebytes + readbytes)
+    diskneed    = 1.05 * (cubebytes + psfbytes) * (1.0 + avgfrac)
+    avail       = available_ram()
+    force       = bool(pars.get('ForceScratch', False))
+
+    print(f"\n   Cube {cubeshape} ({cubebytes/gb:.2f} GB) and PSF {psfshape} ({psfbytes/gb:.2f} GB)")
+    print(f"   Estimated memory needed: {ramneed/gb:.2f} GB;  available: "
+          f"{'unknown' if avail is None else f'{avail/gb:.2f} GB'}")
+
+    if (force):
+        use     = True
+        print("   ForceScratch is set: working cubes go into scratch files")
+    elif (avail is None):
+        use     = False
+        print("   WARNING: could not find out the available memory; keeping the cubes in memory")
+    else:
+        use     = ramneed > avail
+        if (use):
+            print("   Not enough memory: working cubes go into scratch files")
+
+    if (use):
+        diskfree    = shutil.disk_usage(workdir).free
+        print(f"   Scratch files in {os.path.abspath(workdir)}: {diskneed/gb:.2f} GB needed, {diskfree/gb:.2f} GB free")
+        if (diskneed > diskfree):
+            raise RuntimeError(f"Not enough disk space for the scratch files in {os.path.abspath(workdir)}: "
+                               f"{diskneed/gb:.2f} GB needed, {diskfree/gb:.2f} GB free")
+        if (avail is not None and scrneed > avail):
+            print(f"   WARNING: even with scratch files about {scrneed/gb:.2f} GB of memory is needed: one noise-map "
+                  f"tile ({tilebytes/gb:.2f} GB; a larger SubIms makes it smaller) plus about {readbytes/gb:.1f} GB "
+                  f"for reading the cube in chunks and other work")
+
+    return (use)
+#   -----------------------------------------------------------------------------------------------------
+
+
+def alloc_cube (shape, scratchfile=None, registry=None):
+
+    #   A float32 array of this shape: in memory, or (scratchfile given) backed by a scratch file on disk.
+    #   The file name is added to registry (a list), so that it can be removed later with free_scratch.
+
+    if (scratchfile is None):
+        return (np.empty(shape, dtype='float32'))
+
+    if (registry is not None):
+        registry.append(scratchfile)
+    return (np.memmap(scratchfile, dtype='float32', mode='w+', shape=tuple(int(n) for n in shape)))
+#   -----------------------------------------------------------------------------------------------------
+
+
+def free_scratch (registry):
+
+    #   Remove the scratch files listed in registry (drop all references to their arrays first)
+
+    import gc
+    gc.collect()
+    for fname in list(registry):
+        try:
+            os.remove(fname)
+        except FileNotFoundError:
+            pass
+        registry.remove(fname)
+
+    return (0)
+#   -----------------------------------------------------------------------------------------------------
+
+
+def read_cube (data, out, chunkbytes=512*1024**2):
+
+    #   Fill out (time, rows, columns) from a 4-D FITS cube (time, channel, rows, columns), averaging the
+    #   channels, a few time planes at a time so that only a small part of the file is in memory at once
+
+    nt, nf      = data.shape[0], data.shape[1]
+    step        = int(max(1, chunkbytes // (np.prod(data.shape[1:]) * 4)))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)         #   "Mean of empty slice" for blank pixels
+        for t0 in range(0, nt, step):
+            block       = data[t0:t0+step]
+            if (nf > 1):
+                out[t0:t0+step] = np.nanmean(block, axis=1)
+            else:
+                out[t0:t0+step] = block[:, 0]
+            del block
+
+    if (isinstance(out, np.memmap)):
+        out.flush()
+
+    return (out)
 #   -----------------------------------------------------------------------------------------------------

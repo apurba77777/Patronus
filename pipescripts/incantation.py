@@ -88,65 +88,102 @@ if (argus.cleansweep):
     srchfn      = searchcube_gpu if (argus.ongpu) else searchcube         #   --ongpu: search on the GPU
     cleanfn     = cleancube_gpu if (argus.ongpu) else cleancube           #   --ongpu: clean on the GPU
     allcands    = {}        #   {cube name: array of candidates}, columns as in add_timescale()
+    refcands    = {}        #   {cube name: candidates without duplicates}, columns as in refinecands()
+    candinfo    = {}        #   {cube name: {candidate row: number of bursts, their S/N, times, widths}}
 
     for fitsname in fitslist:    
-        with fits.open(fitsname+".fits") as hdulist, fits.open(fitsname+"_psf.fits") as hdulisp:
-            tfdata      = hdulist[0].data
-            psfdata     = hdulisp[0].data
-            if (tfdata.shape[1] > 1):
-                cubedata    = np.nanmean(tfdata, axis=1)
-                cubepsf     = np.nanmean(psfdata, axis=1)
-            else:
-                #   Native float32 copies (FITS data are big-endian), so that cleaning in place reaches them
-                cubedata    = np.array(tfdata[:,0], dtype='float32')
-                cubepsf     = np.array(psfdata[:,0], dtype='float32')
-            hdr         = hdulist[0].header.copy()
-            mjdtime     = np.array(hdulist[1].data['MJDSEC'])
-            if (avgfacs):
-                dtsec       = hdulist[0].header['CDELT4']
-        del tfdata, psfdata
+        cubename    = os.path.basename(fitsname)
+        scratch     = []        #   scratch files of this cube
+        avgscratch  = []        #   scratch files of the current averaged cube
 
-        print("\n\n ***********************************************")
-        print(" Working at the original time resolution...\n")
+        try:
+            #   Read-only memory maps ('denywrite'): the FITS data are only read, never changed
+            with fits.open(fitsname+".fits", mode='denywrite') as hdulist, fits.open(fitsname+"_psf.fits", mode='denywrite') as hdulisp:
+                tfdata      = hdulist[0].data
+                psfdata     = hdulisp[0].data
+                hdr         = hdulist[0].header.copy()
+                mjdtime     = np.array(hdulist[1].data['MJDSEC'])
+                if (avgfacs):
+                    dtsec       = hdulist[0].header['CDELT4']
 
-        print("   Computing noise map...")
-        noisestem   = pars['OutDir']+pars['NoiseDir']+os.path.basename(fitsname)      #   noise maps (.npy) and their plots
+                #   Keep the working cubes in memory, or in scratch files in the current directory 
+                cubeshape   = (tfdata.shape[0], tfdata.shape[2], tfdata.shape[3])
+                psfshape    = (psfdata.shape[0], psfdata.shape[2], psfdata.shape[3])
+                onscratch   = need_scratch(cubeshape, psfshape, avgfacs, pars, workdir=".")
+                scrstem     = f"./{cubename}_scratch" if (onscratch) else None
 
-        nsmap       = mapnoise (cubedata, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem, tag="_tavg1", ongpu=argus.ongpu)
+                #   Channel-averaged native float32 cubes, read a few planes at a time
+                cubedata    = alloc_cube(cubeshape, scrstem and scrstem+"_cube.dat", scratch)
+                cubepsf     = alloc_cube(psfshape, scrstem and scrstem+"_psf.dat", scratch)
+                read_cube(tfdata, cubedata)
+                read_cube(psfdata, cubepsf)
+            del tfdata, psfdata
+            
+            print("\n\n ***********************************************")
+            print(" Working at the original time resolution...\n")
 
-        candname    = pars['OutDir']+pars['CanDir']+os.path.basename(fitsname)
-        print("   Attempting to clean...")
-        cleanfn (cubedata, cubepsf, argus.pipedir+"/spew/", nsmap, pars=pars)
+            print("   Computing noise map...")
+            noisestem   = pars['OutDir']+pars['NoiseDir']+cubename      #   noise maps (.npy) and their plots
 
-        print("   Searching...")
-        spikes      = srchfn (cubedata, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
-        candlist    = [ add_timescale(spikes, 1, 0, mjdtime) ]
+            nsmap       = mapnoise (cubedata, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem, tag="_tavg1", ongpu=argus.ongpu)
 
-        #   After time averaging (TavgFacs values >= 2)
-        for tavg in avgfacs:
-            for tmov in [0, tavg//2]:
-                print("\n\n ***********************************************")
-                print(f" Time averaging by a factor of {tavg}, sliding by {tmov} \n")
+            candname    = pars['OutDir']+pars['CanDir']+cubename
+            print("   Attempting to clean...")
+            cleanfn (cubedata, cubepsf, argus.pipedir+"/spew/", nsmap, pars=pars)
 
-                avgcube, avgpsf, avgmjdsec  = timeavg (cubedata, cubepsf, mjdtime, dtsec, tavgfac=tavg, tshift=tmov, pars=None)
-                if (avgcube is None):
-                    continue
+            print("   Searching...")
+            spikes      = srchfn (cubedata, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
+            candlist    = [ add_timescale(spikes, 1, 0, mjdtime) ]
 
-                print("   Computing noise map...")
-                candname    = pars['OutDir']+pars['CanDir']+os.path.basename(fitsname)+f"_tavg{tavg}_shift{tmov}"
-                nsmap       = mapnoise (avgcube, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem,
-                                        tag=f"_tavg{tavg}_shift{tmov}", ongpu=argus.ongpu)
+            #   After time averaging (TavgFacs values >= 2)
+            for tavg in avgfacs:
+                for tmov in [0, tavg//2]:
+                    print("\n\n ***********************************************")
+                    print(f" Time averaging by a factor of {tavg}, sliding by {tmov} \n")
 
-                print("   Attempting to clean...")                
-                cleanfn (avgcube, avgpsf, argus.pipedir+"/spew/", nsmap, pars=pars)
+                    tag         = f"_tavg{tavg}_shift{tmov}"
+                    avgscratch  = []
+                    alloc       = (lambda shape, kind: alloc_cube(shape, f"{scrstem}{tag}_{kind}.dat", avgscratch)) if (onscratch) else None
+                    avgcube, avgpsf, avgmjdsec  = timeavg (cubedata, cubepsf, mjdtime, dtsec, tavgfac=tavg, tshift=tmov, pars=None, alloc=alloc)
+                    if (avgcube is None):
+                        continue
 
-                print("   Searching...")
-                spikes      = srchfn (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
-                candlist.append( add_timescale(spikes, tavg, tmov, avgmjdsec) )
+                    print("   Computing noise map...")
+                    candname    = pars['OutDir']+pars['CanDir']+cubename+tag
+                    nsmap       = mapnoise (avgcube, hdr, argus.pipedir+"/spew/", pars, noisestem, noisestem,
+                                            tag=tag, ongpu=argus.ongpu)
 
-        #   All detections of this cube, from every time resolution, in one list
-        allcands[os.path.basename(fitsname)]    = np.vstack(candlist)
-        print_candsummary (os.path.basename(fitsname), allcands[os.path.basename(fitsname)])
+                    print("   Attempting to clean...")                
+                    cleanfn (avgcube, avgpsf, argus.pipedir+"/spew/", nsmap, pars=pars)
+
+                    print("   Searching...")
+                    spikes      = srchfn (avgcube, argus.pipedir+"/spew/", nsmap, pars=pars, candname=candname)
+                    candlist.append( add_timescale(spikes, tavg, tmov, avgmjdsec) )
+
+                    #   Free this averaged cube before making the next one
+                    del avgcube, avgpsf
+                    free_scratch(avgscratch)
+
+            #   All detections of this cube, from every time resolution, in one list
+            allcands[cubename]  = np.vstack(candlist)
+            tstep       = float(np.nanmedian(np.diff(mjdtime))) if (len(mjdtime) > 1) else float(hdr.get('CDELT4', 0.0))
+            refcands[cubename], candinfo[cubename]  = refinecands (allcands[cubename], pars['RestBeam'], tstep)
+            print_candsummary (cubename, allcands[cubename], refcands[cubename], candinfo[cubename])
+            save_candidates (refcands[cubename], candinfo[cubename], hdr, pars['OutDir']+pars['CanDir']+cubename)
+
+            #   Mark the candidates on the reference images of the field (skipped if there are none)
+            candra, canddec = cand_radec(refcands[cubename], hdr)
+            radesys     = str(hdr.get('RADESYS', 'ICRS')).strip().lower()
+            plot_refimg_cands (candra, canddec, pars.get('RefDir', ''), pars.get('RefImgs'),
+                               pars['OutDir']+pars['CanDir']+cubename, frame=radesys if radesys in ('icrs', 'fk5', 'fk4') else 'icrs')
+
+        finally:
+            #   Remove the scratch files of this cube, also if something went wrong
+            cubedata    = cubepsf   = avgcube   = avgpsf    = None
+            if (scratch or avgscratch):
+                free_scratch(avgscratch)
+                free_scratch(scratch)
+                print(f"   Scratch files of {cubename} removed")
 
     spell_timer("cleansweep", tstart)
 

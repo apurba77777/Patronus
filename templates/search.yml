@@ -4,23 +4,26 @@
 
 #   Directories 
 
-OutDir:       "../reduced/"
+OutDir:       "../tcubes/"
 
-CubeDir:      "tcubes/"               #   Directory for cubes (within OutDir)
+CubeDir:      "cubes_100/"            #   Directory for cubes (within OutDir)
 PlotDir:      "plots/"                #   Directory for plots (within OutDir)
 CanDir:       "cands/"                #   Directory for candidates (within OutDir)
 NoiseDir:     "noisestats/"           #   Directory for noise statistics (within OutDir)
 
+RefDir:       "../catimg/"            #    Reference directory for images and external catalogues
+
 #   Data cubes
 
 FitsNames:                            #   List of FITSfiles (without FITS)
-    - "b4_17june25_J1832_uvsub_f_avg_tcube"            
+    - "gpp16_24aug26_GPP16_uvsub_f_avg_tfcube"            
 
 
 #   Computational parameters
 
-Threads:      4                         #   Threads to use 
-SubIms:       2                         #   Number of sub-images
+Threads:      8                         #   Threads to use 
+SubIms:       4                         #   Number of sub-images
+ForceScratch: False                     #   Keep working cubes in scratch files 
 
 
 #   Inspect a specific sky position
@@ -31,16 +34,20 @@ SrcDec:       -9.1875825                #   In degrees
 
 #   Search related parameters
 
-SigThresh:    15.0                      #   Threshold (Temporal) in units of SD
-ImgThresh:    6.0                       #   The same in the image plane
+SigThresh:    5.0                       #   Threshold (Temporal) in units of SD
+ImgThresh:    5.0                       #   The same in the image plane
 RestBeam:     5.0                       #   Restoring beam size in pixels
 MaxSrc:       10                        #   Maximum sources per time plane to clean  
 LocNoise:     200                       #   Box size to calculate local noise in the image
-TavgFacs:     [2]                       #   Time averaging factors
+TavgFacs:     [2,4]                     #   Time averaging factors
 
 #   Detection candidates
 
 
+#   Reference images and catalogues
+
+RefImgs:                                #   List of reference image FITSfiles (without FITS)
+    - GPP16_continuum
 
 
 
