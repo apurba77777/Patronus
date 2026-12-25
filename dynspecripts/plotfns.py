@@ -1,4 +1,4 @@
-import os,sys
+import os
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FixedLocator, NullLocator, FormatStrFormatter, FuncFormatter
@@ -63,7 +63,6 @@ def plot_noisemap (spatnoise, hdr, outpng):
     plt.savefig(outpng, dpi=300)
     plt.close(fig)
     print(f"\n ------- Noise map saved to {outpng}")
-    # plt.show()
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------
@@ -120,7 +119,7 @@ def plot_noisehist (spatnoise, outpng, nbins=100):
 #   --------------------------------------------------------------------------------------------------------------------------
 
 
-def plot_candidates (refined, candinfo, getcut, hdr, refs, pars, outstem, frame='icrs'):
+def plot_candidates (refined, candinfo, getcut, hdr, refs, pars, outstem):
 
     #   One figure per unique candidate (from refinecands):
     #     top row     the MaxBrsts bursts with the highest image-plane S/N, each a CloseUp x CloseUp arcsec
@@ -136,7 +135,6 @@ def plot_candidates (refined, candinfo, getcut, hdr, refs, pars, outstem, frame=
     import warnings
     import astropy.units as u
     from astropy.wcs import WCS, FITSFixedWarning
-    from astropy.coordinates import SkyCoord
     from astropy.nddata import Cutout2D
     from astropy.nddata.utils import NoOverlapError
     from astropy.wcs.utils import proj_plane_pixel_scales

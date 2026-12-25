@@ -1,13 +1,12 @@
-import os,sys
+import os
+import json
+import warnings
 import numpy as np
 import ctypes as ctp
-import matplotlib.pyplot as plt
-from astropy.io import fits
-from astropy.wcs import WCS
-from astropy.coordinates import SkyCoord
+from astropy.wcs import WCS, FITSFixedWarning
 
 #   --------------------------------------------------------------------------------------------------------------------------
-#   Calculate statistics of the data cube
+#   Clean and search data cube
 #
 #                                              AB  [last updated: 5 August 2026] 
 #
@@ -20,8 +19,8 @@ def noise_to_plane (nsmap, planeshape):
 
     spatnoise   = np.ascontiguousarray(np.transpose(nsmap), dtype='float32')
     if (spatnoise.shape != tuple(planeshape)):
-        raise ValueError(f"Noise map shape {nsmap.shape} (transposed {spatnoise.shape}) \
-                         does not match the cube planes {tuple(planeshape)}")
+        raise ValueError(f"Noise map shape {nsmap.shape} (transposed {spatnoise.shape}) "
+                         f"does not match the cube planes {tuple(planeshape)}")
 
     return (spatnoise)
 #   -----------------------------------------------------------------------------------------------------
@@ -67,14 +66,37 @@ def cleancube (cubedata, cubepsf, spewdir, nsmap, pars=None):
     dimptr      = datadims.ctypes.data_as(ctp.POINTER(ctp.c_int))
     psfdimptr   = psfdims.ctypes.data_as(ctp.POINTER(ctp.c_int))
 
-    retval      = spew.cubecln(tdataptr, pdataptr, np.intc(tdata.ndim), dimptr, psfdimptr, noiseptr, np.intc(pars['Threads']), \
-                            np.single(pars['SigThresh']), np.single(pars['RestBeam']), np.intc(pars['MaxSrc']))
+    spew.cubecln(tdataptr, pdataptr, np.intc(tdata.ndim), dimptr, psfdimptr, noiseptr, np.intc(pars['Threads']), \
+                 np.single(pars['SigThresh']), np.single(pars['RestBeam']), np.intc(pars['MaxSrc']))
 
     return(0)
 #   -----------------------------------------------------------------------------------------------------
 
 
 GPU_CHUNK_ELEMS = 2**25            #   Most image pixels copied at a time on the GPU (2**25 float32 = 134 MB)
+
+
+def gpu_module (xp=None):
+
+    #   Array module for the GPU functions: CuPy if a GPU is available, or xp if given (e.g. numpy, for
+    #   testing). Returns (xp, ongpu, scatter_add), or (None, reason, None) if no GPU can be used.
+
+    if (xp is None):
+        try:
+            import cupy as xp
+            if (xp.cuda.runtime.getDeviceCount() < 1):
+                raise RuntimeError("no GPU found")
+        except Exception as err:
+            return (None, str(err), None)
+    ongpu       = (xp.__name__ == 'cupy')
+    if (ongpu):
+        import cupyx
+        scatter_add = cupyx.scatter_add
+    else:
+        scatter_add = xp.add.at
+
+    return (xp, ongpu, scatter_add)
+#   -----------------------------------------------------------------------------------------------------
 
 
 def rowpeaks (xp, work, active, maxelem=None):
@@ -129,20 +151,10 @@ def cleancube_gpu (cubedata, cubepsf, spewdir, nsmap, pars=None, xp=None):
     #   Falls back to cleancube (C, OpenMP) if CuPy or a GPU is not available.
     #   xp          = array module to use instead of CuPy (for testing; e.g. numpy)
 
+    xp, ongpu, scatter_add  = gpu_module(xp)
     if (xp is None):
-        try:
-            import cupy as xp
-            if (xp.cuda.runtime.getDeviceCount() < 1):
-                raise RuntimeError("no GPU found")
-        except Exception as err:
-            print(f"\n  WARNING: cannot use the GPU ({err}); cleaning on the CPU instead\n")
-            return (cleancube(cubedata, cubepsf, spewdir, nsmap, pars=pars))
-    ongpu       = (xp.__name__ == 'cupy')
-    if (ongpu):
-        import cupyx
-        scatter_add = cupyx.scatter_add
-    else:
-        scatter_add = xp.add.at
+        print(f"\n  WARNING: cannot use the GPU ({ongpu}); cleaning on the CPU instead\n")
+        return (cleancube(cubedata, cubepsf, spewdir, nsmap, pars=pars))
 
     tdata       = np.ascontiguousarray(cubedata, dtype='float32') 
     pdata       = np.ascontiguousarray(cubepsf, dtype='float32')    
@@ -272,10 +284,9 @@ def subtract_spikes (cubedata, spikes, restbeam, boxfac=5.0):
 #   -----------------------------------------------------------------------------------------------------
 
 
-def searchcube (cubedata, spewdir, nsmap, pars=None, candname=None):
+def searchcube (cubedata, spewdir, nsmap, pars=None):
 
     #   Search for spikes in the data cube, then subtract the detected spikes from cubedata in place
-    #   candname    = no longer used (candidate plots are made after refinecands)
     #   Returns (spikes, cutouts): the detections as an array of rows [t, px, py, maxv, tsnr, psnr],
     #   and a LocNoise x LocNoise cut-out around each (see finish_search)
 
@@ -284,7 +295,7 @@ def searchcube (cubedata, spewdir, nsmap, pars=None, candname=None):
     #                int thrds, float sigthresh, float imgthresh, float restbeam, int spikemax, int locnoise)
 
     tdata       = np.ascontiguousarray(cubedata, dtype='float32') 
-    spikes      = np.ascontiguousarray(np.zeros( pars['MaxSrc']*cubedata.shape[0]*6, dtype='float32'))    
+    spikes      = np.zeros(pars['MaxSrc']*cubedata.shape[0]*6, dtype='float32')
     spatnoise   = noise_to_plane(nsmap, tdata.shape[1:])
     datadims    = np.ascontiguousarray(tdata.shape, dtype='intc')
 
@@ -311,10 +322,9 @@ def searchcube (cubedata, spewdir, nsmap, pars=None, candname=None):
     noiseptr    = spatnoise.ctypes.data_as(ctp.POINTER(ctp.c_float))
     dimptr      = datadims.ctypes.data_as(ctp.POINTER(ctp.c_int))
 
-    retval      = spew.srchspike(tdataptr, spikeptr, np.intc(tdata.ndim), dimptr, noiseptr, np.intc(pars['Threads']), \
-                                np.single(pars['SigThresh']), np.single(pars['ImgThresh']), np.single(pars['RestBeam']), \
-                                    np.intc(pars['MaxSrc']), np.intc(pars['LocNoise']))
-    
+    spew.srchspike(tdataptr, spikeptr, np.intc(tdata.ndim), dimptr, noiseptr, np.intc(pars['Threads']), \
+                   np.single(pars['SigThresh']), np.single(pars['ImgThresh']), np.single(pars['RestBeam']), \
+                   np.intc(pars['MaxSrc']), np.intc(pars['LocNoise']))
 
     spikes      = np.reshape(spikes,(cubedata.shape[0]*pars['MaxSrc'], 6))
     #   t   px  py  maxv    tsnr    psnr
@@ -322,18 +332,17 @@ def searchcube (cubedata, spewdir, nsmap, pars=None, candname=None):
 
     spikes      = spikes[spikes[:,4] > pars['SigThresh']]
 
-    return (finish_search(cubedata, tdata, spikes, pars, candname))
+    return (finish_search(cubedata, tdata, spikes, pars))
 #   -----------------------------------------------------------------------------------------------------
 
 
-def finish_search (cubedata, tdata, spikes, pars, candname=None):
+def finish_search (cubedata, tdata, spikes, pars):
 
     #   Common last steps of searchcube and searchcube_gpu: cut out a LocNoise x LocNoise box around each
     #   detection (from the plane as searched, before subtraction), then subtract the detections from
     #   cubedata in place. Returns (spikes, cutouts).
     #   cutouts     = float32 array [len(spikes), LocNoise, LocNoise]; box k is centred on spike k and
     #                 starts at row px - LocNoise//2, column py - LocNoise//2 (NaN outside the image)
-    #   candname    = no longer used (candidate plots are made after refinecands)
 
     print(f"\n  Found {len(spikes)} objects")
 
@@ -354,7 +363,7 @@ def finish_search (cubedata, tdata, spikes, pars, candname=None):
 #   -----------------------------------------------------------------------------------------------------
 
 
-def searchcube_gpu (cubedata, spewdir, nsmap, pars=None, candname=None, xp=None):
+def searchcube_gpu (cubedata, spewdir, nsmap, pars=None, xp=None):
 
     #   GPU (CuPy) version of searchcube: same inputs, outputs (spikes, cutouts) and side effects.
     #   It follows srchspike step by step, but works on all time planes of a slab at once:
@@ -365,20 +374,10 @@ def searchcube_gpu (cubedata, spewdir, nsmap, pars=None, candname=None, xp=None)
     #   Falls back to searchcube (C, OpenMP) if CuPy or a GPU is not available.
     #   xp          = array module to use instead of CuPy (for testing; e.g. numpy)
 
+    xp, ongpu, scatter_add  = gpu_module(xp)
     if (xp is None):
-        try:
-            import cupy as xp
-            if (xp.cuda.runtime.getDeviceCount() < 1):
-                raise RuntimeError("no GPU found")
-        except Exception as err:
-            print(f"\n  WARNING: cannot use the GPU ({err}); searching on the CPU instead\n")
-            return (searchcube(cubedata, spewdir, nsmap, pars=pars, candname=candname))
-    ongpu       = (xp.__name__ == 'cupy')
-    if (ongpu):
-        import cupyx
-        scatter_add = cupyx.scatter_add
-    else:
-        scatter_add = xp.add.at
+        print(f"\n  WARNING: cannot use the GPU ({ongpu}); searching on the CPU instead\n")
+        return (searchcube(cubedata, spewdir, nsmap, pars=pars))
 
     tdata       = np.ascontiguousarray(cubedata, dtype='float32') 
     spatnoise   = noise_to_plane(nsmap, tdata.shape[1:])
@@ -480,7 +479,7 @@ def searchcube_gpu (cubedata, spewdir, nsmap, pars=None, candname=None, xp=None)
     spikes      = spikes[np.argsort(spikes[:, 0], kind='stable')]
     spikes      = spikes[spikes[:,4] > pars['SigThresh']]
 
-    return (finish_search(cubedata, tdata, spikes, pars, candname))
+    return (finish_search(cubedata, tdata, spikes, pars))
 #   -----------------------------------------------------------------------------------------------------
 
 
@@ -534,7 +533,9 @@ def print_candsummary (cubename, cands, refined=None, candinfo=None):
 
 def refinecands (cands, restbeam, tstep):
 
-    #   Combine candidates at the same position: starting from the candidate with the highest image-plane S/N 
+    #   Combine candidates at the same position: starting from the candidate with the highest image-plane
+    #   S/N, every candidate with lower S/N within restbeam pixels joins it; then group each candidate's
+    #   detections into bursts (detections whose time spans overlap or touch). tstep = native time step (s).
     #
     #   Returns (refined, candinfo)
     #   refined     = the refined candidates, highest psnr first, with one more column:
@@ -620,9 +621,6 @@ def cand_radec (refined, hdr):
     #   RA and Dec (degrees, in the cube's frame) of the refined candidates, from the cube's WCS
     #   px is the row (FITS axis 2) and py the column (FITS axis 1), counted from 0
 
-    import warnings
-    from astropy.wcs import FITSFixedWarning
-
     if (len(refined) == 0):
         return (np.zeros(0), np.zeros(0))
     with warnings.catch_warnings():
@@ -645,8 +643,6 @@ def save_candidates (refined, candinfo, hdr, outstem):
     #                                   psnr, tsnr and mjdsec of its primary (highest-psnr) burst, the number
     #                                   of detections and the number of bursts
     #       <outstem>_candinfo.json     the candinfo dictionary
-
-    import json
 
     ra, dec     = cand_radec(refined, hdr)                      #   sky positions from the cube's WCS
 

@@ -1,12 +1,9 @@
-import os,sys
+import os
+import gc
 import shutil
 import warnings
 import numpy as np
 import ctypes as ctp
-import matplotlib.pyplot as plt
-from astropy.io import fits
-from astropy.wcs import WCS
-from astropy.coordinates import SkyCoord
 from dynspecripts.plotfns import plot_noisemap, plot_noisehist
 
 #   --------------------------------------------------------------------------------------------------------------------------
@@ -53,11 +50,9 @@ def noisemap (cubedata, spewdir, pars=None):
     cubedata    = cube_to_3d(cubedata)
 
     tdata       = np.ascontiguousarray(cubedata, dtype='float32')    
-    spatnoise   = np.ascontiguousarray(np.zeros((tdata.shape[0], tdata.shape[1]), dtype='float32'))
+    spatnoise   = np.zeros((tdata.shape[0], tdata.shape[1]), dtype='float32')
     datadims    = np.ascontiguousarray(tdata.shape, dtype='intc')
 
-    # print(f"\nCube dimensions {tdata.shape} type {tdata.dtype}")
-    
     spew.calcubenoise.argtypes = [
         ctp.POINTER(ctp.c_float),
         ctp.c_int,
@@ -76,8 +71,6 @@ def noisemap (cubedata, spewdir, pars=None):
 
     if (retval != 0):
         raise RuntimeError(f"calcubenoise failed (return value {retval})")
-
-    spatnoise   = np.reshape(spatnoise, (tdata.shape[0], tdata.shape[1]))
 
     return(spatnoise)
 #   -----------------------------------------------------------------------------------------------------
@@ -121,14 +114,12 @@ def noisemap_gpu (cubedata, spewdir, pars=None):
 
     cp.get_default_memory_pool().free_all_blocks()
 
-    # print("\n   Returning noise map \n")
-
     return (spatnoise)
 #   -----------------------------------------------------------------------------------------------------
 
 
 
-def timeavg (cubedata, psfdata, mjdsecs, dtsec, tavgfac=1, tshift=0, pars=None, alloc=None):
+def timeavg (cubedata, psfdata, mjdsecs, dtsec, tavgfac=1, tshift=0, alloc=None):
 
     #   Average datacubes in time
     #   alloc       = function (shape, kind) giving the arrays for the averaged cube ('cube') and PSF ('psf')
@@ -249,7 +240,7 @@ def available_ram ():
 
 def need_scratch (cubeshape, psfshape, avgfacs, pars, workdir="."):
 
-    #   Decide whether the working cubes of cleansweep go into scratch files on disk (in workdir)
+    #   Decide whether the working cubes of vestigium go into scratch files on disk (in workdir)
     #   instead of memory: when ForceScratch is set, or when the estimated peak memory use is more than
     #   the memory available. Stops with an error if the disk does not have room for the scratch files.
     #   cubeshape, psfshape = (time, rows, columns) of the channel-averaged cube and PSF cube
@@ -317,7 +308,6 @@ def free_scratch (registry):
 
     #   Remove the scratch files listed in registry (drop all references to their arrays first)
 
-    import gc
     gc.collect()
     for fname in list(registry):
         try:

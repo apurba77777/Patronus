@@ -1,9 +1,9 @@
 import os,sys
 import time
-import argparse as ap
+import numpy as np
 import yaml as ym
+from astropy.io import fits
 from cascripts.utils import *
-import copy
 from dynspecripts.transearch import *
 from dynspecripts.cubestats import *
 from dynspecripts.cubesrch import *
@@ -11,7 +11,7 @@ from dynspecripts.plotfns import *
 
 #	---------------------------------------------------------------------------------------------------------
 #
-#	Incatations for spells and charms  
+#	Incantations for spells and charms  
 #                                                   AB  [last updated: 1 July 2026]
 #
 #   This programme can be used to identify transient events in a time-resolved image cube
@@ -20,7 +20,7 @@ from dynspecripts.plotfns import *
 #
 #   incantation.py      --[spell(s)]                //  processing step(s) -- see description below
 #                       --infile [param_YAML]       //  YAML file containing input parameters
-#                       --pipedir [pipe_direcory]   //  Path to the pipeline itself
+#                       --pipedir [pipe_directory]   //  Path to the pipeline itself
 #
 #   Simple & convenient charms          
 #                       obliviate   //  Clear existing files 
@@ -30,7 +30,8 @@ from dynspecripts.plotfns import *
 #
 #   Muggle-friendly spells              
 #                       getdspec    //  Generate dynamic spectrum at a specific sky position
-#                       cleansweep  //  Clean and search for transients, with time averaging set by TavgFacs
+#                       vestigium   //  Variable Emission Search Through Images, Gauging Intensity Under Multiple timescales
+#                                       (clean and search for transients, with time averaging set by TavgFacs)
 #
 #   Casting options             
 #                       ongpu       //  Use the GPU (CuPy) where available, e.g. for the noise map
@@ -46,7 +47,7 @@ print("        Concentrate And Search Transients (CAST) ")
 print("\n-------------------------------------------------------\n")
 
 #   Read and complain about input parameters
-if (argus.infile == None):
+if (argus.infile is None):
     print(" Missing input YAML file! Please provide one...")
     sys.exit()
 else:
@@ -73,8 +74,9 @@ if (argus.aparecium):
     show_fitscube(fitslist)
 
 
-#   Clean and search for transients, at the original time resolution and/or after time averaging
-if (argus.cleansweep):      
+#   Clean and search for transients, at the original time resolution and then after time averaging
+#   (--cleansweep is a hidden alias of --vestigium)
+if (argus.vestigium or argus.cleansweep):      
     tstart      = time.perf_counter()
 
     tavgraw     = pars.get('TavgFacs')
@@ -104,7 +106,7 @@ if (argus.cleansweep):
                 hdr         = hdulist[0].header.copy()
                 mjdtime     = np.array(hdulist[1].data['MJDSEC'])
                 if (avgfacs):
-                    dtsec       = hdulist[0].header['CDELT4']
+                    dtsec       = hdr['CDELT4']
 
                 #   Keep the working cubes in memory, or in scratch files in the current directory 
                 cubeshape   = (tfdata.shape[0], tfdata.shape[2], tfdata.shape[3])
@@ -156,7 +158,7 @@ if (argus.cleansweep):
                     tag         = f"_tavg{tavg}_shift{tmov}"
                     avgscratch  = []
                     alloc       = (lambda shape, kind: alloc_cube(shape, f"{scrstem}{tag}_{kind}.dat", avgscratch)) if (onscratch) else None
-                    avgcube, avgpsf, avgmjdsec  = timeavg (cubedata, cubepsf, mjdtime, dtsec, tavgfac=tavg, tshift=tmov, pars=None, alloc=alloc)
+                    avgcube, avgpsf, avgmjdsec  = timeavg (cubedata, cubepsf, mjdtime, dtsec, tavgfac=tavg, tshift=tmov, alloc=alloc)
                     if (avgcube is None):
                         continue
 
@@ -201,7 +203,7 @@ if (argus.cleansweep):
                 n       = int(np.searchsorted(cutoffs, row, side='right') - 1)
                 return (cutstore[n][row - cutoffs[n]], int(rows[row, 1]), int(rows[row, 2]))
             plot_candidates (refcands[cubename], candinfo[cubename], getcut, hdr, refs, pars,
-                             pars['OutDir']+pars['CanDir']+cubename, frame=frame)
+                             pars['OutDir']+pars['CanDir']+cubename)
             del refs, cutstore, getcut
 
         finally:
@@ -212,12 +214,11 @@ if (argus.cleansweep):
                 free_scratch(scratch)
                 print(f"   Scratch files of {cubename} removed")
 
-    spell_timer("cleansweep", tstart)
+    spell_timer("vestigium", tstart)
 
     
 #   Search at a specific sky position
 if (argus.getdspec):      
-    fitslist   = [ pars['OutDir']+pars['CubeDir']+fname for fname in pars['FitsNames'] ]
     for fitsname in fitslist:
         getdynspec (fitsname, pars=pars)
 

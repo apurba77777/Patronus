@@ -335,13 +335,13 @@ def incan_args():
     parser.add_argument("--aparecium", help = "Reveal the FITS cube header", action='store_true')
     parser.add_argument("--ongpu", help = "Use the GPU where available", action='store_true')
 
-    #   Search at a specific sky position
+    #   Spells
     parser.add_argument("--getdspec", help = "Generate dynamic spectrum at a specific sky position", action='store_true')
-    parser.add_argument("--cleansweep", help = "Clean and search for transients, with time averaging set by TavgFacs", action='store_true')
-
+    parser.add_argument("--vestigium", help = "Variable Emission Search Through Images, Gauging Intensity Under Multiple timescales", action='store_true')
+    parser.add_argument("--cleansweep", help = ap.SUPPRESS, action='store_true')
 
     parser.add_argument("--expecto_patronum", help = "What it says...", action='store_true')
-    
+
     args = parser.parse_args()
 
     return args
@@ -364,7 +364,7 @@ def incan_spells():
     print(" Muggle-friendly spells \n")
 
     print("      --getdspec    - Generate dynamic spectrum at a specific sky position")
-    print("      --cleansweep  - Clean and search for transients, with time averaging set by TavgFacs\n")
+    print("      --vestigium   - Variable Emission Search Through Images, Gauging Intensity Under Multiple timescales\n")
 
     print(" Casting options \n")
 
@@ -376,37 +376,14 @@ def incan_spells():
 
 def niffler (pars):
 
-    #   Create directories for Nifflers to store their treasures
+    #   Create directories for Nifflers to store their treasures: OutDir, then the folders within it
 
-    if (os.path.exists(pars['OutDir'])):
-        print("Found ",pars['OutDir'])
-    else:
-        print("Creating ",pars['OutDir'])
-        subprocess.run("mkdir "+pars['OutDir'], shell=True)
-
-    if (os.path.exists(pars['OutDir']+pars['CubeDir'])):
-        print("Found ",pars['OutDir']+pars['CubeDir'])
-    else:
-        print("Creating ",pars['OutDir']+pars['CubeDir'])
-        subprocess.run("mkdir "+pars['OutDir']+pars['CubeDir'], shell=True)
-
-    if (os.path.exists(pars['OutDir']+pars['PlotDir'])):
-        print("Found ",pars['OutDir']+pars['PlotDir'])
-    else:
-        print("Creating ",pars['OutDir']+pars['PlotDir'])
-        subprocess.run("mkdir "+pars['OutDir']+pars['PlotDir'], shell=True)
-
-    if (os.path.exists(pars['OutDir']+pars['CanDir'])):
-        print("Found ",pars['OutDir']+pars['CanDir'])
-    else:
-        print("Creating ",pars['OutDir']+pars['CanDir'])
-        subprocess.run("mkdir "+pars['OutDir']+pars['CanDir'], shell=True)    
-
-    if (os.path.exists(pars['OutDir']+pars['NoiseDir'])):
-        print("Found ",pars['OutDir']+pars['NoiseDir'])
-    else:
-        print("Creating ",pars['OutDir']+pars['NoiseDir'])
-        subprocess.run("mkdir "+pars['OutDir']+pars['NoiseDir'], shell=True)    
+    for dname in [pars['OutDir']] + [pars['OutDir']+pars[key] for key in ('CubeDir', 'PlotDir', 'CanDir', 'NoiseDir')]:
+        if (os.path.exists(dname)):
+            print("Found ",dname)
+        else:
+            print("Creating ",dname)
+            subprocess.run("mkdir "+dname, shell=True)
 
     return (0)
 #   --------------------------------------------------------------------------------------------------------------------------
@@ -484,7 +461,7 @@ def show_fitscube(fitslist):
                     shape   = tuple(hdr.get(f'NAXIS{i}', 0) for i in range(naxis, 0, -1))
                     nbytes  = abs(hdr.get('BITPIX', 0)) // 8 * int(np.prod(shape))
                     print(f"   NumPy shape    : {shape}   ({_size(nbytes)} as BITPIX {hdr.get('BITPIX')})")
-                    print(f"   Axes (FITS order, 1 = fastest):")
+                    print("   Axes (FITS order, 1 = fastest):")
                     for i in range(1, naxis+1):
                         print(f"     {i}  " + _axis_text(hdr, i))
 
@@ -517,7 +494,7 @@ def show_fitscube(fitslist):
                 stem = stem[:-len(sfx)]
                 break
 
-        #   The cube itself, then its PSF cube (as used by cleansweep)
+        #   The cube itself, then its PSF cube (as used by vestigium)
         _show_file(stem + '.fits', tag="Cube : ", rule="=")
         _show_file(stem + '_psf.fits', tag="PSF  : ", rule="-")
 
