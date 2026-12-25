@@ -336,9 +336,12 @@ def incan_args():
     parser.add_argument("--ongpu", help = "Use the GPU where available", action='store_true')
 
     #   Spells
-    parser.add_argument("--getdspec", help = "Generate dynamic spectrum at a specific sky position", action='store_true')
     parser.add_argument("--vestigium", help = "Variable Emission Search Through Images, Gauging Intensity Under Multiple timescales", action='store_true')
     parser.add_argument("--cleansweep", help = ap.SUPPRESS, action='store_true')
+    parser.add_argument("--legilimens", help = "Investigate detection candidates in detail", action='store_true')
+    parser.add_argument("--prior_incantato", help = "Will be assigned later", action='store_true')
+    parser.add_argument("--tergeo", help = "Will be assigned later", action='store_true')
+    parser.add_argument("--specialis_revelio", help = "Will be assigned later", action='store_true')
 
     parser.add_argument("--expecto_patronum", help = "What it says...", action='store_true')
 
@@ -363,7 +366,6 @@ def incan_spells():
 
     print(" Muggle-friendly spells \n")
 
-    print("      --getdspec    - Generate dynamic spectrum at a specific sky position")
     print("      --vestigium   - Variable Emission Search Through Images, Gauging Intensity Under Multiple timescales\n")
 
     print(" Casting options \n")

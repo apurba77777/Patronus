@@ -29,9 +29,7 @@ from dynspecripts.plotfns import *
 #                       aparecium   //  Reveal the FITS cube header
 #
 #   Muggle-friendly spells              
-#                       getdspec    //  Generate dynamic spectrum at a specific sky position
 #                       vestigium   //  Variable Emission Search Through Images, Gauging Intensity Under Multiple timescales
-#                                       (clean and search for transients, with time averaging set by TavgFacs)
 #
 #   Casting options             
 #                       ongpu       //  Use the GPU (CuPy) where available, e.g. for the noise map
@@ -75,7 +73,6 @@ if (argus.aparecium):
 
 
 #   Clean and search for transients, at the original time resolution and then after time averaging
-#   (--cleansweep is a hidden alias of --vestigium)
 if (argus.vestigium or argus.cleansweep):      
     tstart      = time.perf_counter()
 
@@ -216,11 +213,10 @@ if (argus.vestigium or argus.cleansweep):
 
     spell_timer("vestigium", tstart)
 
-    
-#   Search at a specific sky position
-if (argus.getdspec):      
-    for fitsname in fitslist:
-        getdynspec (fitsname, pars=pars)
+
+#   Inspect detection candidates in detail
+if (argus.legilimens):  
+    candynspec()
 
 
 #   Show patronus

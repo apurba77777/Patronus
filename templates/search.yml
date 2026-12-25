@@ -51,11 +51,10 @@ RefImgs:                                #   List of reference image FITSfiles (w
 #   Detection candidates
 
 MaxBrsts:     3                         #   Maximum events for the same candidate to plot
-CloseUp:      60                        #   Size of the reference-image close-ups (arcsec)
+CloseUp:      400                       #   Size of the reference-image close-ups (arcsec)
 
 
-
-
+#   Dynamic spectra
 
 
 

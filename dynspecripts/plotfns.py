@@ -157,7 +157,6 @@ def plot_candidates (refined, candinfo, getcut, hdr, refs, pars, outstem):
         print(f"  NOTE: CloseUp ({closeup.value:g} arcsec) is larger than the cut-outs (LocNoise = {box} pixels, "
               f"{cutsize:.0f} arcsec); the top-row panels are padded with blank pixels")
 
-    ncols       = max(maxbrsts, len(refs), 1)
     nrows       = 2 if (refs) else 1
 
     for k in range(len(refined)):
@@ -166,6 +165,7 @@ def plot_candidates (refined, candinfo, getcut, hdr, refs, pars, outstem):
         cpos    = cwcs.pixel_to_world(j0, i0)
         bursts  = sorted(ci['bursts'], key=lambda bu: -bu['psnr'])[:maxbrsts]
 
+        ncols   = max(len(bursts), len(refs), 1)
         fig     = plt.figure(figsize=(3.2 * ncols + 1.2, 3.4 * nrows))
 
         #   Top row: CloseUp x CloseUp arcsec of each burst's cut-out, centred on the candidate
@@ -185,7 +185,7 @@ def plot_candidates (refined, candinfo, getcut, hdr, refs, pars, outstem):
             ax      = fig.add_subplot(nrows, ncols, n + 1, projection=close.wcs)
             im      = ax.imshow(close.data, origin='lower', interpolation='none', cmap='plasma', vmin=vmin, vmax=vmax)
             cx, cy  = close.wcs.world_to_pixel(cpos)
-            ax.scatter([cx], [cy], s=60, facecolors='none', edgecolors='cyan', linewidths=1.0)
+            ax.scatter([cx], [cy], s=500, facecolors='none', edgecolors='cyan', linewidths=1.0)
             ax.set_xlim(-0.5, close.data.shape[1] - 0.5)
             ax.set_ylim(-0.5, close.data.shape[0] - 0.5)
             ax.set_title(f"MJD {bu['time']/86400.0:.6f}\nwidth {bu['width']:.1f} s  tsnr {bu['tsnr']:.1f}  psnr {bu['psnr']:.1f}",
@@ -205,18 +205,16 @@ def plot_candidates (refined, candinfo, getcut, hdr, refs, pars, outstem):
                 ax.set_axis_off()
                 continue
             ax      = fig.add_subplot(nrows, ncols, ncols + n + 1, projection=cut.wcs)
-            im      = ax.imshow(cut.data, origin='lower', interpolation='none', cmap='magma',
-                                norm=PowerNorm(gamma=0.3, vmin=ref['vmin'], vmax=ref['vmax']))
+            im      = ax.imshow(cut.data, origin='lower', interpolation='none', cmap='plasma', vmin=ref['vmin'], vmax=ref['vmax'])
             cx, cy  = cut.wcs.world_to_pixel(cpos)
-            ax.scatter([cx], [cy], s=60, facecolors='none', edgecolors='cyan', linewidths=1.0, alpha=0.8)
+            ax.scatter([cx], [cy], s=500, facecolors='none', edgecolors='cyan', linewidths=1.0, alpha=0.8)
             ax.set_xlim(-0.5, cut.data.shape[1] - 0.5)
             ax.set_ylim(-0.5, cut.data.shape[0] - 0.5)
             ax.set_title(f"{ref['name']}", fontsize='small')
             tidy_wcsaxes(ax, left=(n == 0), bottom=True)
             mjy_colorbar(fig, im, ax, ref['bunit'], pad=0.01, aspect=20, fraction=0.04)
 
-        fig.suptitle(f"Candidate {k}:  RA {cpos.icrs.ra.deg:.5f}  Dec {cpos.icrs.dec.deg:+.5f}  "
-                     f"({ci['nbursts']} burst(s), {ci['ndet']} detection(s))", fontsize='medium')
+        fig.suptitle(f"Candidate {k}", fontsize='medium')
         plt.savefig(f"{outstem}_cand{k}.png", dpi=150, bbox_inches='tight')
         plt.close(fig)
 
@@ -342,7 +340,7 @@ def plot_refimg_cands (ra, dec, refs, outstem, frame='icrs'):
         #   Colour range from the image noise (see load_refimgs), power-law stretch
         im      = ax.imshow(img, origin='lower', interpolation='none', cmap='magma',
                             norm=PowerNorm(gamma=0.3, vmin=ref['vmin'], vmax=ref['vmax']))
-        ax.scatter(xpix[inside], ypix[inside], s=40, facecolors='none', edgecolors='cyan', linewidths=1.0, alpha=0.8)
+        ax.scatter(xpix[inside], ypix[inside], s=100, facecolors='none', edgecolors='cyan', linewidths=1.0, alpha=0.8)
         ax.set_xlim(-0.5, nx - 0.5)
         ax.set_ylim(-0.5, ny - 0.5)
         ax.coords[0].set_axislabel("Right Ascension")
